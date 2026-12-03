@@ -5,6 +5,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../ble/history.dart';
 import 'chat/store.dart';
+import 'legacy_importer.dart';
 import 'tasks/schema.dart';
 import 'usage/store.dart';
 import 'vault/vault_crypto.dart';
@@ -21,6 +22,7 @@ class LocalBackup {
   // Order matters for foreign keys on restore.
   static const tables = [
     'legacy_archives',
+    'legacy_migrations',
     'v4_chat_settings',
     'v4_chat_personas',
     'v4_chat_art',
@@ -63,6 +65,7 @@ class LocalBackup {
         await tx.execute(statement);
       }
       await DeviceHistoryStore.ensureSchema(tx);
+      await LegacyImporter.prepare(tx);
     });
   }
 
@@ -128,8 +131,12 @@ class LocalBackup {
       throw const FormatException('普通备份格式无效。');
     }
     final input = document['tables'] as Map<String, dynamic>;
-    if (input.length != tables.length ||
-        tables.any((table) => input[table] is! List)) {
+    if (input.keys.any((table) => !tables.contains(table)) ||
+        tables.any(
+          (table) =>
+              input[table] is! List &&
+              !(table == 'legacy_migrations' && !input.containsKey(table)),
+        )) {
       throw const FormatException('普通备份数据不完整。');
     }
     await _prepare();
@@ -142,7 +149,7 @@ class LocalBackup {
         final allowed = (await tx.rawQuery('PRAGMA table_info($table)'))
             .map((column) => column['name'])
             .toSet();
-        for (final entry in input[table] as List) {
+        for (final entry in input[table] as List? ?? []) {
           if (entry is! Map<String, dynamic> ||
               entry.keys.any((name) => !allowed.contains(name))) {
             throw const FormatException('普通备份字段无效。');

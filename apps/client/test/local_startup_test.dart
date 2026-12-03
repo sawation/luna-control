@@ -3,6 +3,8 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luna_control/main.dart';
+import 'package:luna_control/v4/chat/store.dart';
+import 'package:luna_control/v4/legacy_importer.dart';
 import 'package:luna_control/v4/local_database.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -62,4 +64,34 @@ void main() {
     );
     expect(await archive.list(), hasLength(1));
   });
+
+  test(
+    'legacy migration copies active records once and retains history',
+    () async {
+      final archive = LegacyArchive(db);
+      await archive.importJson("""
+      {"ai_personas":[{"id":"p1","data":{"name":"Luna","prompt":"尊重用户"}}],
+       "tasks":[{"id":"t1","title":"学日语","status":"completed","points":12}],
+       "messages":[{"id":"m1","sender":"user","body":"历史消息"},
+         {"id":"deleted","sender":"user","body":"deleted","retracted":true}]}
+    """);
+      final id = (await archive.list()).single['digest'] as String;
+      final visitor = LegacyImporter(db);
+      expect(await visitor.import(id), (messages: 1, tasks: 1, personas: 1));
+      expect(await visitor.import(id), (messages: 0, tasks: 0, personas: 0));
+      final chats = ChatStore(db);
+      final imported = (await chats.threads()).singleWhere(
+        (thread) => thread['title'] == '第一阶段对话',
+      );
+      expect(
+        (await chats.messages(imported['id'] as int)).single['body'],
+        '历史消息',
+      );
+      final task = (await db.query('local_task')).single;
+      expect(task['state'], 'done');
+      expect(task['points'], 0);
+      expect((await chats.personas()).single['profile'], contains('尊重用户'));
+      expect(await archive.list(), hasLength(1));
+    },
+  );
 }

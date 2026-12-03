@@ -7,6 +7,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../ui.dart';
 import 'chat/shared.dart';
+import 'legacy_importer.dart';
 import 'local_backup.dart';
 import 'local_database.dart';
 
@@ -89,6 +90,19 @@ class _ArchivePageState extends State<ArchivePage> {
       ),
     );
     return null;
+  }
+
+  Future<String?> migrateRecord(String id) async {
+    if (!await confirmChatAction(
+      context,
+      '将旧版资料复制到当前工作区',
+      '复制对话文字、任务和人格。旧版媒体、审核和积分仍留在存档中。已有 V4 记录会保留。',
+      action: '复制记录',
+    )) {
+      return null;
+    }
+    final migrated = await LegacyImporter(widget.db).import(id);
+    return '新增 ${migrated.messages} 条消息、${migrated.tasks} 项任务、${migrated.personas} 个人格。';
   }
 
   Future<String?> exportRecord(String id) async {
@@ -195,14 +209,21 @@ class _ArchivePageState extends State<ArchivePage> {
                             : () => perform(
                                 () => viewRecord(item['digest'] as String),
                               ),
-                        trailing: IconButton(
-                          tooltip: '导出存档',
-                          icon: const Icon(Icons.download_outlined),
-                          onPressed: busy
-                              ? null
-                              : () => perform(
-                                  () => exportRecord(item['digest'] as String),
-                                ),
+                        trailing: PopupMenuButton<String>(
+                          enabled: !busy,
+                          onSelected: (action) => perform(() {
+                            final id = item['digest'] as String;
+                            return action == 'migrate'
+                                ? migrateRecord(id)
+                                : exportRecord(id);
+                          }),
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: 'migrate',
+                              child: Text('复制到当前工作区'),
+                            ),
+                            PopupMenuItem(value: 'export', child: Text('导出存档')),
+                          ],
                         ),
                       ),
                   ],

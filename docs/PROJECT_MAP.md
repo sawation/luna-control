@@ -4,6 +4,7 @@
 | --- | --- |
 | `apps/client/lib/main.dart` | 默认本地入口、桌面和手机导航 |
 | `apps/client/lib/v4/local_database.dart` | V4 SQLite、旧版只读存档 |
+| `apps/client/lib/v4/legacy_importer.dart` | 对话文字、任务和人格的幂等迁移 |
 | `apps/client/lib/v4/local_backup.dart` | 普通数据的加密备份和空白工作区恢复 |
 | `apps/client/lib/v4/siwc/` | ChatGPT OAuth 协议、原生连接与设置 |
 | `apps/client/lib/v4/chat/` | 对话、人格、记忆和提醒 |

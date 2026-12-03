@@ -67,10 +67,24 @@ class LegacyArchive {
     'ai_personas': {'id', 'data'},
     'user_settings': {'id', 'data'},
     'tasks': {
-      'id', 'title', 'description', 'criteria', 'category', 'difficulty',
-      'status', 'points', 'deadline', 'created_at',
+      'id',
+      'title',
+      'description',
+      'criteria',
+      'category',
+      'difficulty',
+      'status',
+      'points',
+      'deadline',
+      'created_at',
     },
-    'task_submissions': {'id', 'task_id', 'attachment_id', 'body', 'created_at'},
+    'task_submissions': {
+      'id',
+      'task_id',
+      'attachment_id',
+      'body',
+      'created_at',
+    },
     'task_reviews': {'id', 'submission_id', 'approved', 'note', 'created_at'},
     'points_ledger': {'id', 'delta', 'reason', 'created_at'},
     'timer_sessions': {'id', 'minutes', 'started_at', 'ends_at', 'stopped_at'},
@@ -80,8 +94,17 @@ class LegacyArchive {
     'images': {'id', 'message_id'},
   };
   static const profileFields = {
-    'name', 'description', 'prompt', 'tone', 'review_standard', 'memory',
-    'strictness', 'gentleness', 'initiative', 'display_name', 'theme',
+    'name',
+    'description',
+    'prompt',
+    'tone',
+    'review_standard',
+    'memory',
+    'strictness',
+    'gentleness',
+    'initiative',
+    'display_name',
+    'theme',
     'notifications_enabled',
   };
 
@@ -100,7 +123,8 @@ class LegacyArchive {
     for (final column in fields.entries) {
       final source = parsed[column.key];
       if (source == null) continue;
-      if (source is! List || source.any((row) => row is! Map<String, dynamic>)) {
+      if (source is! List ||
+          source.any((row) => row is! Map<String, dynamic>)) {
         throw const FormatException('导出文件的记录格式有误。');
       }
       archive[column.key] = [
@@ -116,8 +140,11 @@ class LegacyArchive {
     return db.transaction((tx) async {
       final digest = sha256.convert(utf8.encode(body)).toString();
       final duplicate = await tx.query(
-        'legacy_archives', columns: ['digest'], where: 'digest = ?',
-        whereArgs: [digest], limit: 1,
+        'legacy_archives',
+        columns: ['digest'],
+        where: 'digest = ?',
+        whereArgs: [digest],
+        limit: 1,
       );
       if (duplicate.isNotEmpty) return false;
       final now = DateTime.now().toUtc().toIso8601String();
@@ -149,7 +176,10 @@ class LegacyArchive {
 
   Future<String> read(String id) async {
     final rows = await db.query(
-      'legacy_archives', columns: ['body'], where: 'digest = ?', whereArgs: [id],
+      'legacy_archives',
+      columns: ['body'],
+      where: 'digest = ?',
+      whereArgs: [id],
     );
     return rows.single['body'] as String;
   }

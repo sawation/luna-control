@@ -1,0 +1,130 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/chat/store.dart';
+import 'package:luna_control/v4/tasks/store.dart';
+import 'package:luna_control/v4/usage/rewards.dart' show applyAdjustment;
+import 'package:luna_control/v4/usage/store.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  sqfliteFfiInit();
+  late Database db;
+  late DateTime now;
+  late TaskStore tasks;
+  late UsageStore usage;
+
+  setUp(() async {
+    db = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    now = DateTime(2026, 12, 3, 23, 58);
+    tasks = TaskStore(db, clock: () => now);
+    usage = UsageStore(db);
+    await tasks.initialize();
+    await usage.initialize();
+  });
+
+  tearDown(() => db.close());
+
+  test(
+    'task proof is consumed once and grants points and minutes transactionally',
+    () async {
+      await usage.savePool('fun', '娱乐', 40, 5);
+      final id = await tasks.create(
+        TaskInput(
+          title: 'N1 模拟题',
+          category: 'study',
+          due: now.add(const Duration(hours: 1)),
+          points: 5,
+          minutes: 10,
+          pool: 'fun',
+        ),
+      );
+      final proof = await tasks.submit(id, '今天完成模拟练习', 35);
+      final command = <String, Object?>{
+        'action': 'review_task',
+        'task_id': id,
+        'proof_id': proof,
+        'decision': 'approve',
+        'reason': '已看过记录',
+        'points': 5,
+        'images': 0,
+        'minutes': 10,
+      };
+      final engine = RewardEngine(tasks);
+      await engine.review(command, imported: true);
+      await expectLater(
+        engine.review(command, imported: true),
+        throwsStateError,
+      );
+      expect((await tasks.metrics())['points'], 5);
+      expect((await usage.balances(now)).single['bonus'], 10);
+      expect(await ChatStore(db).messages(eventThread), hasLength(2));
+    },
+  );
+
+  test('virtual timer survives a new store and excludes paused time', () async {
+    final plan = PlanStore(tasks);
+    await plan.start('语法', 30);
+    final id = (await plan.list()).single['id'] as int;
+    now = now.add(const Duration(minutes: 5));
+    await plan.change(id, 'pause');
+    now = now.add(const Duration(minutes: 20));
+    final reopened = PlanStore(TaskStore(db, clock: () => now));
+    expect(
+      reopened.elapsed((await reopened.list()).single, reopened.now),
+      300000,
+    );
+    await reopened.change(id, 'resume');
+    now = now.add(const Duration(minutes: 10));
+    expect(
+      reopened.elapsed((await reopened.list()).single, reopened.now),
+      900000,
+    );
+  });
+
+  test(
+    'usage intervals split across midnight, and replay applies once',
+    () async {
+      await usage.savePool('fun', '娱乐', 60, 5);
+      await usage.setEnabled(true, now);
+      await usage.manage('player', 'Player', 'fun', now);
+      final from = now.millisecondsSinceEpoch;
+      final to = now.add(const Duration(minutes: 5)).millisecondsSinceEpoch;
+      final samples = [
+        {'id': 'player', 'start': from, 'end': to},
+      ];
+      await usage.ingest(from, to, samples);
+      await usage.ingest(from, to, samples);
+      final rows = await db.query('usage_daily', orderBy: 'day');
+      expect(rows.map((r) => r['used_ms']), [120000, 180000]);
+    },
+  );
+
+  test('time review supports partial approval and rejects duplicate or excessive grants', () async {
+    await usage.savePool('fun', '娱乐', 20, 15);
+    final id = await usage.request('fun', 25, '复习完毕', now);
+    final proposal = <String, Object?>{
+      'action': 'review_app_time_request',
+      'request_id': id,
+      'decision': 'partial_approve',
+      'approved_minutes': 12,
+      'reason': '完成部分训练',
+    };
+    await usage.review(proposal, now);
+    await expectLater(usage.review(proposal, now), throwsFormatException);
+    expect((await usage.balances(now)).single['bonus'], 12);
+    await expectLater(
+      db.transaction(
+        (tx) => applyAdjustment(
+          tx,
+          source: 'daily',
+          target: 'fun',
+          minutes: -6,
+          tomorrow: true,
+          now: now,
+          reason: '超出最低额度',
+        ),
+      ),
+      throwsFormatException,
+    );
+    expect(await db.query('usage_adjustment'), hasLength(1));
+  });
+}

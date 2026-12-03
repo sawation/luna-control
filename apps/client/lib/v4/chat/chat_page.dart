@@ -1,0 +1,390 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sqflite_common/sqlite_api.dart';
+
+import '../providers.dart';
+import 'shared.dart';
+import 'store.dart';
+
+class ChatPage extends StatefulWidget {
+  const ChatPage({super.key, required this.db});
+  final Database db;
+
+  @override
+  State<ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<ChatPage> {
+  late final store = ChatStore(widget.db);
+  final draft = TextEditingController();
+  final search = TextEditingController();
+  late final ready = store.initialize();
+  int thread = 2;
+  int limit = 80;
+  bool busy = false;
+  String partial = '';
+  String? error;
+
+  @override
+  void dispose() {
+    draft.dispose();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> perform(Future<void> Function() action) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action();
+    } catch (failure) {
+      if (mounted) {
+        setState(
+          () => error = switch (failure) {
+            ProviderError() => failure.message,
+            FormatException() => failure.message,
+            _ => '无法完成对话操作，请重试。',
+          },
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          partial = '';
+        });
+      }
+    }
+  }
+
+  Future<AIRequest> request(int message, String body) async {
+    final profile = await store.profile(await store.activePersonaId());
+    final messages = await store.history(thread, message);
+    return AIRequest(
+      message: body,
+      persona: [
+        for (final field in profile.entries)
+          if (field.value.isNotEmpty)
+            '${personaFields[field.key]}：${field.value}',
+      ].join('\n'),
+      memories: await store.relevantMemories(body),
+      history: [
+        for (final item in messages)
+          AIMessage(
+            fromUser: item['role'] == 'user',
+            text: item['body'] as String,
+          ),
+      ],
+    );
+  }
+
+  Future<void> sendText() => perform(() async {
+    final text = draft.text.trim();
+    if (text.isEmpty) return;
+    final id = await store.saveMessage(
+      thread,
+      text,
+      role: 'user',
+      state: 'saved',
+    );
+    if (!mounted) return;
+    draft.clear();
+    await respond(id, text);
+  });
+
+  Future<void> respond(int id, String text) async {
+    final provider = aiProvider(await store.setting('provider', 'manual'));
+    if (provider is ManualProvider) return;
+    final input = await request(id, text);
+    try {
+      final buffer = StringBuffer();
+      await for (final fragment in provider.streamReply(input)) {
+        if (buffer.length + fragment.length > 32000) {
+          throw const FormatException('回复超过本地消息长度上限。');
+        }
+        buffer.write(fragment);
+        if (mounted) setState(() => partial = buffer.toString());
+      }
+      await store.finishReply(thread, id, buffer.toString(), provider.id);
+      await store.markRead(thread);
+    } catch (failure) {
+      await store.setMessageState(id, 'failed');
+      rethrow;
+    }
+  }
+
+  Future<void> openImage(int id) async {
+    final image = await store.attachment(id);
+    if (!mounted || image == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: InteractiveViewer(
+          child: Image.memory(image, fit: BoxFit.contain),
+        ),
+      ),
+    );
+  }
+
+  Future<void> action(String name, ChatRow row) async {
+    final id = row['id'] as int;
+    final body = row['body'] as String;
+    await perform(() async {
+      switch (name) {
+        case 'retry':
+          await respond(id, body);
+        case 'copy':
+          final input = await request(id, body);
+          if (!mounted) return;
+          final export = ManualProvider.exportRequest(input);
+          if (await confirmChatAction(
+            context,
+            '预览发送内容',
+            export,
+            action: '复制',
+          )) {
+            await Clipboard.setData(ClipboardData(text: export));
+          }
+        case 'import':
+          if (!mounted) return;
+          final text = await askText(context, '粘贴人工转交的回复', lines: 12);
+          if (text == null || text.isEmpty) return;
+          await store.finishReply(
+            thread,
+            id,
+            ManualProvider.importReply(text),
+            'manual',
+          );
+          await store.markRead(thread);
+        case 'edit':
+          if (!mounted) return;
+          final text = await askText(context, '编辑消息', value: body, lines: 6);
+          if (text != null && text.isNotEmpty) await store.edit(id, text);
+        case 'delete':
+          if (!mounted) return;
+          if (await confirmChatAction(
+            context,
+            '删除消息',
+            '此操作会删除本机消息和附件。',
+            action: '删除',
+          )) {
+            await store.remove(id);
+          }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: ready,
+    builder: (context, initialized) {
+      if (initialized.hasError) return const Center(child: Text('对话数据库无法打开。'));
+      if (initialized.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: FutureBuilder(
+                    future: store.threads(),
+                    builder: (context, state) => DropdownButton<int>(
+                      isExpanded: true,
+                      value: state.hasData ? thread : null,
+                      items: [
+                        for (final item in state.data ?? <ChatRow>[])
+                          DropdownMenuItem(
+                            value: item['id'] as int,
+                            child: Text(
+                              '${item['title']}${item['unread'] == 0 ? '' : ' · ${item['unread']}'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (next) async {
+                              if (next == null) return;
+                              await store.markRead(next);
+                              if (mounted) {
+                                setState(() {
+                                  thread = next;
+                                  limit = 80;
+                                });
+                              }
+                            },
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add_comment_outlined),
+                  tooltip: '新建会话',
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final name = await askText(
+                            context,
+                            '会话名称',
+                            limit: 120,
+                          );
+                          if (name == null || name.isEmpty || !mounted) return;
+                          await perform(() async {
+                            final id = await store.newThread(name);
+                            if (mounted) setState(() => thread = id);
+                          });
+                        },
+                ),
+              ],
+            ),
+            TextField(
+              controller: search,
+              onChanged: (_) => setState(() => limit = 80),
+              decoration: const InputDecoration(labelText: '搜索消息'),
+            ),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            Expanded(
+              child: FutureBuilder(
+                future: store.messages(
+                  thread,
+                  search: search.text,
+                  limit: limit,
+                ),
+                builder: (context, state) {
+                  if (state.hasError) {
+                    return const Center(child: Text('无法读取消息。'));
+                  }
+                  final messages = state.data;
+                  if (messages == null) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return ListView(
+                    reverse: true,
+                    children: [
+                      if (partial.isNotEmpty)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: LocalMarkdown(partial),
+                          ),
+                        ),
+                      for (final row in messages.reversed) messageCard(row),
+                      if (messages.length == limit)
+                        TextButton(
+                          onPressed: () => setState(() => limit += 80),
+                          child: const Text('载入更早的消息'),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            if (thread != eventThread)
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: busy
+                        ? null
+                        : () => perform(() async {
+                            final image = await chooseChatImage();
+                            if (image != null) {
+                              await store.saveMessage(
+                                thread,
+                                '',
+                                role: 'user',
+                                state: 'saved',
+                                image: image,
+                              );
+                            }
+                          }),
+                    tooltip: '保存本地图片消息',
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: draft,
+                      enabled: !busy,
+                      maxLength: 32000,
+                      maxLines: 5,
+                      minLines: 1,
+                      decoration: const InputDecoration(
+                        labelText: '消息',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: busy ? null : sendText,
+                    tooltip: '发送消息',
+                    icon: const Icon(Icons.send_outlined),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget messageCard(ChatRow row) {
+    final user = row['role'] == 'user';
+    final image = row['kind'] == 'image';
+    final system = row['role'] == 'system';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    user
+                        ? '我'
+                        : system
+                        ? '任务与提醒'
+                        : row['provider'] == 'mock'
+                        ? '本地模拟'
+                        : '回复',
+                  ),
+                ),
+                if (row['state'] == 'failed') const Text('发送失败'),
+                if (!system)
+                  PopupMenuButton<String>(
+                    enabled: !busy,
+                    onSelected: (value) => action(value, row),
+                    itemBuilder: (_) => [
+                      if (user && !image) ...const [
+                        PopupMenuItem(value: 'copy', child: Text('预览并复制请求')),
+                        PopupMenuItem(value: 'import', child: Text('导入回复')),
+                        PopupMenuItem(value: 'retry', child: Text('重试或重新生成')),
+                      ],
+                      if (!image)
+                        const PopupMenuItem(value: 'edit', child: Text('编辑')),
+                      const PopupMenuItem(value: 'delete', child: Text('删除')),
+                    ],
+                  ),
+              ],
+            ),
+            if (image)
+              OutlinedButton(
+                onPressed: () => openImage(row['id'] as int),
+                child: const Text('预览本地图片'),
+              )
+            else
+              LocalMarkdown(row['body'] as String),
+          ],
+        ),
+      ),
+    );
+  }
+}

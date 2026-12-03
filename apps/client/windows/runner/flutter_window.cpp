@@ -2,7 +2,11 @@
 
 #include <optional>
 
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+
 #include "flutter/generated_plugin_registrant.h"
+#include "foreground_usage.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -26,6 +30,40 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  privacy_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "luna/privacy",
+          &flutter::StandardMethodCodec::GetInstance());
+  privacy_channel_->SetMethodCallHandler(
+      [this](const auto& method, auto result) {
+        const auto* enable = method.arguments() == nullptr
+                                 ? nullptr
+                                 : std::get_if<bool>(method.arguments());
+        if (method.method_name() != "secureWindow" || enable == nullptr) {
+          result->NotImplemented();
+          return;
+        }
+        const BOOL applied = SetWindowDisplayAffinity(
+            GetHandle(), *enable ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+        result->Success(flutter::EncodableValue(applied != FALSE));
+      });
+
+  usage_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "luna/usage",
+          &flutter::StandardMethodCodec::GetInstance());
+  usage_channel_->SetMethodCallHandler(
+      [](const auto& method, auto result) {
+        if (method.method_name() == "granted") {
+          result->Success(flutter::EncodableValue(true));
+        } else if (method.method_name() == "apps") {
+          result->Success(flutter::EncodableValue(ListTrackableWindows()));
+        } else if (method.method_name() == "sample") {
+          result->Success(SampleForegroundApplication());
+        } else {
+          result->NotImplemented();
+        }
+      });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -40,6 +78,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  usage_channel_.reset();
+  privacy_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

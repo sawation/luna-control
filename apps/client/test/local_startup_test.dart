@@ -18,7 +18,9 @@ void main() {
   });
   tearDown(() => db.close());
 
-  testWidgets('default entry opens home with only a local database', (tester) async {
+  testWidgets('default entry opens home with only a local database', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(LunaApp(openDatabase: () async => db));
@@ -49,10 +51,15 @@ void main() {
     final data = jsonDecode(body) as Map<String, dynamic>;
     expect(data['tasks'][0]['title'], '学日语');
     expect(data['messages'][0]['body'], '历史消息');
-    expect(data['images'], [{'id': 'img1'}]);
+    expect(data['images'], [
+      {'id': 'img1'},
+    ]);
     expect(body, isNot(contains('https://')));
     expect(body, isNot(contains('secret')));
-    await expectLater(archive.importJson('{"messages": []}'), throwsFormatException);
+    await expectLater(
+      archive.importJson('{"messages": []}'),
+      throwsFormatException,
+    );
     expect(await archive.list(), hasLength(1));
   });
 }

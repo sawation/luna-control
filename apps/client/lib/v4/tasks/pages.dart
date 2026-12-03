@@ -1,0 +1,510 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sqflite_common/sqlite_api.dart';
+
+import '../../ui.dart';
+import '../chat/shared.dart';
+import 'store.dart';
+
+class TasksPage extends StatefulWidget {
+  const TasksPage({super.key, required this.db});
+  final Database db;
+
+  @override
+  State<TasksPage> createState() => _TasksPageState();
+}
+
+class _TasksPageState extends State<TasksPage> {
+  late final tasks = TaskStore(widget.db);
+  late final study = StudyStore(tasks);
+  late final plan = PlanStore(tasks);
+  late Future<void> ready = tasks.initialize();
+  String? status;
+  bool busy = false;
+
+  Future<void> perform(Future<void> Function() action) async {
+    setState(() {
+      busy = true;
+      status = null;
+    });
+    try {
+      await action();
+    } on FormatException catch (error) {
+      if (mounted) setState(() => status = error.message);
+    } on StateError catch (error) {
+      if (mounted) setState(() => status = error.message);
+    } catch (_) {
+      if (mounted) setState(() => status = '无法完成操作，请重试。');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> createTask() async {
+    final title = await askText(context, '任务名称', limit: 200);
+    if (!mounted || title == null || title.isEmpty) return;
+    final category = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('任务类别'),
+        children: [
+          for (final entry in categories.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, entry.key),
+              child: Text(entry.value),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || category == null) return;
+    final criteria = await askText(context, '完成标准', limit: 4000);
+    if (!mounted || criteria == null) return;
+    final today = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+    );
+    if (day == null) return;
+    await tasks.create(
+      TaskInput(
+        title: title,
+        category: category,
+        criteria: criteria,
+        due: DateTime(day.year, day.month, day.day, 23, 59, 59),
+      ),
+    );
+  }
+
+  Future<void> submit(LocalRow row, bool useImage) async {
+    final note = await askText(context, '完成证明说明', limit: 8000);
+    if (note == null || !mounted) return;
+    final duration = await askText(context, '实际用时（分钟）', value: '0', limit: 4);
+    if (duration == null) return;
+    final minutes = int.tryParse(duration);
+    if (minutes == null) throw const FormatException('请输入整数分钟。');
+    final image = useImage ? await chooseChatImage() : null;
+    if (useImage && image == null) return;
+    await tasks.submit(row['id'] as int, note, minutes, image);
+  }
+
+  Future<void> review(LocalRow row, String decision) async {
+    final id = row['id'] as int;
+    final evidence = await tasks.proofs(id);
+    if (!mounted || evidence.isEmpty) return;
+    final proof = evidence.first;
+    final proofId = proof['id'] as int;
+    final image = await tasks.proofImage(proofId);
+    if (!mounted) return;
+    final shown = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(row['title'] as String),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(proof['note'] as String),
+              Text('${proof['actual_minutes']} 分钟'),
+              if (image != null) Image.memory(image),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('继续审核'),
+          ),
+        ],
+      ),
+    );
+    if (shown != true || !mounted) return;
+    final reason = await askText(context, '审核意见', limit: 4000);
+    if (reason == null || reason.isEmpty) return;
+    await RewardEngine(tasks).review({
+      'action': 'review_task',
+      'task_id': id,
+      'proof_id': proofId,
+      'decision': decision,
+      'reason': reason,
+      'points': decision == 'approve' ? row['points'] : 0,
+      'images': 0,
+      'minutes': 0,
+    }, imported: false);
+  }
+
+  Future<void> importReview() async {
+    final source = await askText(context, '粘贴结构化审核结果', lines: 10, limit: 8000);
+    if (source == null || source.isEmpty) return;
+    final value = jsonDecode(source);
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('请选择审核 JSON 对象。');
+    }
+    if (!mounted ||
+        !await confirmChatAction(context, '应用审核结果', source, action: '确认审核')) {
+      return;
+    }
+    await RewardEngine(tasks).review(value, imported: true);
+  }
+
+  Future<void> importStudy() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    if (file == null) return;
+    final bytes = await file.length();
+    if (bytes == null || bytes > 2 * 1024 * 1024) {
+      throw const FormatException('资料大于 2 MB 或无法读取。');
+    }
+    final n = await study.importJson(utf8.decode(await file.readAsBytes()));
+    if (mounted) setState(() => status = '新增 $n 道题。');
+  }
+
+  Future<void> practice(bool mistakes) async {
+    final queue = await study.queue(mistakes: mistakes);
+    if (!mounted) return;
+    if (queue.isEmpty) {
+      setState(() => status = '当前没有待练习题目。');
+      return;
+    }
+    final item = queue.first;
+    final text = await askText(
+      context,
+      '${studyKinds[item['kind']]} · ${item['prompt']}',
+      limit: 4000,
+    );
+    if (text == null) return;
+    final correct = await study.answer(item['id'] as int, text);
+    if (mounted) {
+      setState(
+        () =>
+            status = correct ? '答对了。' : '订正：${item['answer']} ${item['note']}',
+      );
+    }
+  }
+
+  Future<void> startPlan() async {
+    final name = await askText(context, '虚拟计划名称', limit: 200);
+    if (name == null || !mounted) return;
+    final text = await askText(context, '计划用时（分钟）', value: '25', limit: 5);
+    if (text != null) await plan.start(name, int.tryParse(text) ?? 0);
+  }
+
+  Future<void> suggestPlan(int id) async {
+    final source = await askText(
+      context,
+      '粘贴计划建议 JSON，包含 minutes 和 reason',
+      lines: 6,
+      limit: 5000,
+    );
+    if (source == null) return;
+    final proposal = jsonDecode(source);
+    if (proposal is! Map<String, dynamic> ||
+        proposal['minutes'] is! int ||
+        proposal['reason'] is! String) {
+      throw const FormatException('计划时长和理由格式无效。');
+    }
+    await plan.suggest(id, proposal['minutes'], proposal['reason']);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: ready,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Center(child: Text('无法读取本地任务数据库。'));
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return FutureBuilder(
+        future: Future.wait([
+          tasks.tasks(),
+          tasks.rewardHistory(),
+          plan.list(),
+          tasks.summaries(7),
+          widget.db.query('task_plan_suggestion', where: "state='pending'"),
+        ]),
+        builder: (context, state) {
+          final rows = state.data;
+          if (state.hasError) return const Center(child: Text('无法读取任务记录。'));
+          if (rows == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final current = rows[2]
+              .where((row) => row['state'] != 'ended')
+              .firstOrNull;
+          return PageBody(
+            children: [
+              const Heading('计划与任务'),
+              if (status != null) Text(status!),
+              if (busy) const LinearProgressIndicator(),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton(
+                    onPressed: busy ? null : () => perform(createTask),
+                    child: const Text('新建任务'),
+                  ),
+                  OutlinedButton(
+                    onPressed: busy ? null : () => perform(importReview),
+                    child: const Text('导入审核'),
+                  ),
+                  OutlinedButton(
+                    onPressed: busy
+                        ? null
+                        : () => perform(() async {
+                            if (await confirmChatAction(
+                              context,
+                              '设置今日休息',
+                              '暂停生成今日的学习和运动模板任务。',
+                            )) {
+                              await tasks.restToday();
+                            }
+                          }),
+                    child: const Text('今日休息'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (final row in rows[0]) _taskTile(row),
+              const SizedBox(height: 16),
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    section(context, 'JLPT N1 复习'),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: busy ? null : () => perform(importStudy),
+                          child: const Text('导入题库 JSON'),
+                        ),
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => perform(() => practice(false)),
+                          child: const Text('待复习'),
+                        ),
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => perform(() => practice(true)),
+                          child: const Text('练习错题'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    section(context, '虚拟计划'),
+                    if (current == null)
+                      OutlinedButton(
+                        onPressed: busy ? null : () => perform(startPlan),
+                        child: const Text('开始计划'),
+                      )
+                    else ...[
+                      _PlanClock(row: current, store: plan),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => perform(
+                                    () => plan.change(
+                                      current['id'] as int,
+                                      current['state'] == 'running'
+                                          ? 'pause'
+                                          : 'resume',
+                                    ),
+                                  ),
+                            child: Text(
+                              current['state'] == 'running' ? '暂停' : '恢复',
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => perform(
+                                    () => plan.change(
+                                      current['id'] as int,
+                                      'end',
+                                    ),
+                                  ),
+                            child: const Text('结束'),
+                          ),
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => perform(
+                                    () => suggestPlan(current['id'] as int),
+                                  ),
+                            child: const Text('导入建议'),
+                          ),
+                        ],
+                      ),
+                      for (final suggestion in rows[4].where(
+                        (row) => row['plan'] == current['id'],
+                      ))
+                        ListTile(
+                          title: Text(
+                            '${suggestion['minutes']} 分钟 · ${suggestion['reason']}',
+                          ),
+                          trailing: Wrap(
+                            children: [
+                              IconButton(
+                                tooltip: '采用',
+                                icon: const Icon(Icons.check),
+                                onPressed: busy
+                                    ? null
+                                    : () => perform(
+                                        () => plan.decide(
+                                          suggestion['id'] as int,
+                                          true,
+                                        ),
+                                      ),
+                              ),
+                              IconButton(
+                                tooltip: '拒绝',
+                                icon: const Icon(Icons.close),
+                                onPressed: busy
+                                    ? null
+                                    : () => perform(
+                                        () => plan.decide(
+                                          suggestion['id'] as int,
+                                          false,
+                                        ),
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    for (final recent
+                        in rows[2]
+                            .where((row) => row['state'] == 'ended')
+                            .take(8))
+                      Text(
+                        '${recent['name']} · 已用 ${(recent['accrued_ms'] as int) ~/ 60000} 分钟',
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (rows[3].isNotEmpty) section(context, '近七日记录'),
+              for (final day in rows[3])
+                ListTile(
+                  title: Text('${day['day']} · ${categories[day['category']]}'),
+                  subtitle: Text(
+                    '完成 ${day['done']} / ${day['total']} · 用时 ${day['duration']} 分钟',
+                  ),
+                ),
+              if (rows[1].isNotEmpty) section(context, '积分与奖励'),
+              for (final reward in rows[1].take(20))
+                ListTile(
+                  title: Text('${reward['title']} · +${reward['points']} 积分'),
+                  subtitle: Text(reward['reason'] as String),
+                ),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  Widget _taskTile(LocalRow row) {
+    final state = row['state'] as String;
+    final id = row['id'] as int;
+    return Card(
+      child: ListTile(
+        title: Text(row['title'] as String),
+        subtitle: Text(
+          '${categories[row['category']]} · ${taskStates[state]}\n${row['criteria']}',
+        ),
+        trailing: PopupMenuButton<String>(
+          enabled: !busy,
+          onSelected: (action) => perform(() async {
+            switch (action) {
+              case 'proof':
+                await submit(row, false);
+              case 'photo':
+                await submit(row, true);
+              case 'approve' || 'revise':
+                await review(row, action);
+              default:
+                await tasks.changeState(id, action);
+            }
+          }),
+          itemBuilder: (_) => [
+            if (state == 'pending')
+              const PopupMenuItem(value: 'active', child: Text('开始')),
+            if (['pending', 'active', 'revision'].contains(state)) ...const [
+              PopupMenuItem(value: 'proof', child: Text('提交文字证明')),
+              PopupMenuItem(value: 'photo', child: Text('提交图片证明')),
+              PopupMenuItem(value: 'cancelled', child: Text('取消任务')),
+            ],
+            if (state == 'review') ...const [
+              PopupMenuItem(value: 'approve', child: Text('审核通过')),
+              PopupMenuItem(value: 'revise', child: Text('要求补充')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlanClock extends StatefulWidget {
+  const _PlanClock({required this.row, required this.store});
+  final LocalRow row;
+  final PlanStore store;
+
+  @override
+  State<_PlanClock> createState() => _PlanClockState();
+}
+
+class _PlanClockState extends State<_PlanClock> {
+  Timer? refresh;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    refresh?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final elapsed = widget.store.elapsed(widget.row, widget.store.now);
+    final remaining = max(0, (widget.row['target_ms'] as int) - elapsed);
+    String display(int ms) => '${ms ~/ 60000} 分 ${ms ~/ 1000 % 60} 秒';
+    return ListTile(
+      title: Text(widget.row['name'] as String),
+      subtitle: Text('已进行 ${display(elapsed)} · 剩余 ${display(remaining)}'),
+    );
+  }
+}

@@ -7,9 +7,11 @@ import 'device.dart';
 import 'native.dart' if (dart.library.js_interop) 'browser.dart';
 
 class DeviceController extends ChangeNotifier {
-  DeviceController(this.store, {BluetoothDeviceAdapter? demo,
-      this.retryDelay = const Duration(seconds: 3)})
-      : _demo = demo ?? DemoBluetoothAdapter();
+  DeviceController(
+    this.store, {
+    BluetoothDeviceAdapter? demo,
+    this.retryDelay = const Duration(seconds: 3),
+  }) : _demo = demo ?? DemoBluetoothAdapter();
 
   final DeviceHistory store;
   final BluetoothDeviceAdapter _demo;
@@ -79,7 +81,8 @@ class DeviceController extends ChangeNotifier {
   });
 
   Future<void> _connect(
-    NearbyDevice selected, BluetoothDeviceAdapter adapter,
+    NearbyDevice selected,
+    BluetoothDeviceAdapter adapter,
   ) async {
     final generation = _selection;
     await adapter.connect(selected.id);
@@ -162,10 +165,17 @@ class DeviceController extends ChangeNotifier {
   }
 
   void _scheduleRetry(
-    NearbyDevice device, BluetoothDeviceAdapter adapter, int generation,
+    NearbyDevice device,
+    BluetoothDeviceAdapter adapter,
+    int generation,
   ) {
-    if (disposed || !autoReconnect || generation != _selection ||
-        _attempts >= 3 || active != null) return;
+    if (disposed ||
+        !autoReconnect ||
+        generation != _selection ||
+        _attempts >= 3 ||
+        active != null) {
+      return;
+    }
     _retry = Timer(retryDelay, () async {
       if (disposed || !autoReconnect || generation != _selection) return;
       if (!busy) {
@@ -177,7 +187,9 @@ class DeviceController extends ChangeNotifier {
   }
 
   Future<void> _log(
-    NearbyDevice device, BluetoothDeviceAdapter adapter, String action,
+    NearbyDevice device,
+    BluetoothDeviceAdapter adapter,
+    String action,
   ) async {
     if (disposed) return;
     await store.record(device, adapter.mode, action, battery);

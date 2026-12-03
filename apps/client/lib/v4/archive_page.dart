@@ -26,19 +26,18 @@ class _ArchivePageState extends State<ArchivePage> {
     try {
       final message = await action();
       if (mounted && message != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } on FormatException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('无法完成文件操作，请检查权限后重试。')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法完成文件操作，请检查权限后重试。')));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -54,7 +53,9 @@ class _ArchivePageState extends State<ArchivePage> {
     if ((await file.length() ?? 0) > 16 * 1024 * 1024) {
       throw const FormatException('第一阶段导出文件超过 16 MB。');
     }
-    final imported = await archive.importJson(utf8.decode(await file.readAsBytes()));
+    final imported = await archive.importJson(
+      utf8.decode(await file.readAsBytes()),
+    );
     if (mounted && imported) setState(() => records = archive.list());
     return imported ? '第一阶段记录已保存。' : '这份记录已导入。';
   }
@@ -67,7 +68,9 @@ class _ArchivePageState extends State<ArchivePage> {
       builder: (context) => AlertDialog(
         title: const Text('第一阶段存档'),
         content: SingleChildScrollView(
-          child: SelectableText(const JsonEncoder.withIndent('  ').convert(jsonDecode(json))),
+          child: SelectableText(
+            const JsonEncoder.withIndent('  ').convert(jsonDecode(json)),
+          ),
         ),
         actions: [
           TextButton(
@@ -116,15 +119,19 @@ class _ArchivePageState extends State<ArchivePage> {
                       ListTile(
                         title: Text(stamp(item['imported_at'])),
                         subtitle: const Text('第一阶段存档'),
-                        onTap: busy ? null : () => perform(
-                          () => viewRecord(item['digest'] as String),
-                        ),
+                        onTap: busy
+                            ? null
+                            : () => perform(
+                                () => viewRecord(item['digest'] as String),
+                              ),
                         trailing: IconButton(
                           tooltip: '导出存档',
                           icon: const Icon(Icons.download_outlined),
-                          onPressed: busy ? null : () => perform(
-                            () => exportRecord(item['digest'] as String),
-                          ),
+                          onPressed: busy
+                              ? null
+                              : () => perform(
+                                  () => exportRecord(item['digest'] as String),
+                                ),
                         ),
                       ),
                   ],

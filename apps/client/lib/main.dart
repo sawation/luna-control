@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -9,6 +10,7 @@ import 'luna_icons.dart';
 import 'ui.dart';
 import 'v4/archive_page.dart';
 import 'v4/chat/pages.dart';
+import 'v4/chat/platform_reminders.dart';
 import 'v4/chat/store.dart';
 import 'v4/local_database.dart';
 import 'v4/tasks/pages.dart';
@@ -117,11 +119,22 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
     final store = ChatStore(widget.db);
     await store.initialize();
     if (!mounted) return;
-    await store.deliverDue(DateTime.now());
+    final reminders = PlatformReminders(store);
+    await deliverReminder(reminders);
     if (!mounted) return;
     reminderClock = Timer.periodic(const Duration(seconds: 30), (_) {
-      unawaited(store.deliverDue(DateTime.now()));
+      unawaited(deliverReminder(reminders));
     });
+  }
+
+  Future<void> deliverReminder(PlatformReminders reminders) async {
+    try {
+      await reminders.deliverInApp(DateTime.now());
+    } on PlatformException {
+      // The in-app reminder has already been recorded.
+    } on MissingPluginException {
+      // A platform without the notification bridge still has in-app reminders.
+    }
   }
 
   @override

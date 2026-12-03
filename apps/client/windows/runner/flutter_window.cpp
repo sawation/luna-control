@@ -7,6 +7,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "foreground_usage.h"
+#include "utils.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -65,6 +66,39 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  reminder_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "luna/reminders",
+          &flutter::StandardMethodCodec::GetInstance());
+  reminder_channel_->SetMethodCallHandler(
+      [this](const auto& method, auto result) {
+        if (method.method_name() == "clear") {
+          tray_.Clear();
+          result->Success();
+          return;
+        }
+        if (method.method_name() != "show") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* args = method.arguments()
+            ? std::get_if<flutter::EncodableMap>(method.arguments()) : nullptr;
+        if (args == nullptr) {
+          result->Error("arguments", "Missing notification arguments");
+          return;
+        }
+        const auto title = args->find(flutter::EncodableValue("title"));
+        const auto body = args->find(flutter::EncodableValue("body"));
+        const auto* title_text = title != args->end() ? std::get_if<std::string>(&title->second) : nullptr;
+        const auto* body_text = body != args->end() ? std::get_if<std::string>(&body->second) : nullptr;
+        if (title_text == nullptr || body_text == nullptr ||
+            !tray_.Show(GetHandle(), Utf16FromUtf8(*title_text), Utf16FromUtf8(*body_text))) {
+          result->Error("notification", "Windows notification unavailable");
+          return;
+        }
+        result->Success();
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -78,6 +112,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  tray_.Clear();
+  reminder_channel_.reset();
   usage_channel_.reset();
   privacy_channel_.reset();
   if (flutter_controller_) {
@@ -102,6 +138,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case NotificationTray::kMessage:
+      if (lparam == WM_LBUTTONUP || lparam == NIN_BALLOONUSERCLICK) {
+        ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+      }
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

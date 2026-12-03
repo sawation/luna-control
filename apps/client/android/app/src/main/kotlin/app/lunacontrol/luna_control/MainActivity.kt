@@ -1,6 +1,8 @@
 package app.lunacontrol.luna_control
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -8,6 +10,16 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var notificationPermission: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 801) {
+            notificationPermission?.success(PlatformReminders.allowed(this))
+            notificationPermission = null
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/privacy")
@@ -19,6 +31,36 @@ class MainActivity : FlutterActivity() {
                     val flag = WindowManager.LayoutParams.FLAG_SECURE
                     if (enable) window.addFlags(flag) else window.clearFlags(flag)
                     result.success(true)
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/reminders")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "capability" -> result.success(mapOf(
+                            "allowed" to PlatformReminders.allowed(this),
+                            "enabled" to PlatformReminders.enabled(this),
+                        ))
+                        "permission" -> {
+                            if (PlatformReminders.allowed(this) || Build.VERSION.SDK_INT < 33) {
+                                result.success(PlatformReminders.allowed(this))
+                            } else if (notificationPermission != null) {
+                                result.error("request", "已有通知权限请求", null)
+                            } else {
+                                notificationPermission = result
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 801)
+                            }
+                        }
+                        "configure" -> {
+                            val slots = call.argument<Map<*, *>>("slots") ?: error("missing slots")
+                            val enable = call.argument<Boolean>("enabled") ?: false
+                            PlatformReminders.configure(this, enable, slots)
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    result.error("reminder", "无法更新系统提醒", null)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/usage")

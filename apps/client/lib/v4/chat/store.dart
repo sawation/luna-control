@@ -505,20 +505,20 @@ class ChatStore {
     await setSetting('reminders', jsonEncode(slots));
   }
 
-  Future<void> deliverDue(DateTime now) async {
+  Future<String?> deliverDue(DateTime now) async {
     final local = now.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
     final slot = '${two(local.hour)}:${two(local.minute)}';
     final day = '${local.year}-${two(local.month)}-${two(local.day)}';
     final text = (await reminders())[slot];
-    if (text == null) return;
-    await db.transaction((tx) async {
+    if (text == null) return null;
+    return db.transaction((tx) async {
       final prior = await tx.query(
         'v4_chat_reminder_runs',
         where: 'day=? AND slot=?',
         whereArgs: [day, slot],
       );
-      if (prior.isNotEmpty) return;
+      if (prior.isNotEmpty) return null;
       await tx.insert('v4_chat_reminder_runs', {'day': day, 'slot': slot});
       await addCard(
         tx,
@@ -526,6 +526,7 @@ class ChatStore {
         kind: 'reminder',
         body: text,
       );
+      return text;
     });
   }
 }

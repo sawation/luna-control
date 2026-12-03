@@ -9,6 +9,7 @@ import '../../ui.dart';
 import '../providers.dart';
 import '../siwc/settings_panel.dart';
 import 'shared.dart';
+import 'platform_reminders.dart';
 import 'store.dart';
 
 class PersonaMemoryPage extends StatefulWidget {
@@ -149,6 +150,7 @@ class _PersonaMemoryPageState extends State<PersonaMemoryPage> {
       next[value[1]!] = value[2]!;
     }
     await store.saveReminders(next);
+    await PlatformReminders(store).updateSlots();
   }
 
   @override
@@ -306,6 +308,29 @@ class _PersonaMemoryPageState extends State<PersonaMemoryPage> {
               children: [
                 section(context, '本地提醒'),
                 const Text('应用运行时，提醒会出现在「任务与提醒」会话。'),
+                if (PlatformReminders.android || PlatformReminders.windows)
+                  FutureBuilder(
+                    future: PlatformReminders(store).enabled(),
+                    builder: (context, snapshot) => SwitchListTile(
+                      title: const Text('系统通知'),
+                      subtitle: Text(
+                        PlatformReminders.android
+                            ? '允许安卓在应用关闭时发送本地提醒。'
+                            : 'Luna Control 运行或最小化时，在 Windows 通知区域提醒。',
+                      ),
+                      value: snapshot.data ?? false,
+                      onChanged: busy || !snapshot.hasData
+                          ? null
+                          : (value) => perform(() async {
+                              if (!await PlatformReminders(store)
+                                  .setEnabled(value)) {
+                                throw const FormatException(
+                                  '请在系统设置中允许 Luna Control 通知。',
+                                );
+                              }
+                            }),
+                    ),
+                  ),
                 for (final slot in state.reminders.entries)
                   ListTile(title: Text(slot.key), subtitle: Text(slot.value)),
                 OutlinedButton(

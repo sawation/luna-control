@@ -58,8 +58,8 @@ void main() {
 
   test('a reminder runs once per local day and slot', () async {
     final time = DateTime(2026, 12, 3, 8);
-    await store.deliverDue(time);
-    await store.deliverDue(time);
+    expect(await store.deliverDue(time), defaultReminders['08:00']);
+    expect(await store.deliverDue(time), isNull);
     expect(await store.messages(eventThread), hasLength(1));
     await store.deliverDue(DateTime(2026, 12, 4, 8));
     expect(await store.messages(eventThread), hasLength(2));

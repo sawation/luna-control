@@ -7,8 +7,32 @@ import 'luna_icons.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:sqflite_common/sqlite_api.dart';
+
 import 'ble/controller.dart';
+import 'ble/history.dart';
 import 'ui.dart';
+
+class LocalDevicePage extends StatefulWidget {
+  const LocalDevicePage({super.key, required this.db});
+  final Database db;
+
+  @override
+  State<LocalDevicePage> createState() => _LocalDevicePageState();
+}
+
+class _LocalDevicePageState extends State<LocalDevicePage> {
+  late final controller = DeviceController(DeviceHistoryStore(widget.db));
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DevicePage(controller: controller);
+}
 
 class DevicePage extends StatefulWidget {
   final DeviceController controller;
@@ -68,7 +92,7 @@ class _DevicePageState extends State<DevicePage> {
       );
       return PageBody(
         children: [
-          const Heading('设备', caption: '发现蓝牙锁盒、查看连接状态和设备日志。'),
+          const Heading('设备', caption: '实体取物请使用设备自身的手动开锁方式，无需打开 Luna Control。'),
           Panel(
             accent: true,
             child: Column(
@@ -128,6 +152,12 @@ class _DevicePageState extends State<DevicePage> {
                       ),
                     ],
                   ],
+                ),
+                SwitchListTile(
+                  title: const Text('意外断开后重连'),
+                  subtitle: const Text('本页最多重试三次，仅连接刚才选定的设备。'),
+                  value: controller.autoReconnect,
+                  onChanged: controller.setAutoReconnect,
                 ),
                 if (controller.busy)
                   const Padding(
@@ -235,7 +265,7 @@ class _DevicePageState extends State<DevicePage> {
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     title: Text(
-                      "${definitions[entry['action']] ?? entry['action']} · ${entry['detail']}",
+                      "${entry['action'] == 'connection_lost' ? '连接中断' : definitions[entry['action']] ?? entry['action']} · ${entry['detail']}",
                     ),
                     trailing: Text(stamp(entry['created_at'])),
                   ),

@@ -24,7 +24,11 @@ class NativeBluetoothAdapter implements BluetoothDeviceAdapter {
   @override
   Stream<String> get disconnected => _manager.connectionStateChanged
       .where((event) => event.state == ble.ConnectionState.disconnected)
-      .map((event) => event.peripheral.uuid.toString());
+      .map((event) {
+        final id = event.peripheral.uuid.toString();
+        _active.remove(id);
+        return id;
+      });
 
   Future<ble.BluetoothLowEnergyState> _state() async {
     final state = _manager.state;

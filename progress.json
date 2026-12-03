@@ -1,70 +1,107 @@
 {
-  "stage": 1,
-  "status": "web_and_android_ready",
-  "verified_at": "2026-12-03",
-  "milestones": [
-    {
-      "id": "backend",
-      "status": "verified",
-      "tests": 5,
-      "checks": [
-        "SQLite migration and workflows",
-        "PostgreSQL 17 migration, Mock dispatch, review and points"
-      ]
-    },
-    {
-      "id": "admin",
-      "status": "verified",
-      "checks": [
-        "390 px Chrome",
-        "authenticated inbox, manual reply, task publishing and review"
-      ]
-    },
-    {
-      "id": "flutter_web",
-      "status": "verified",
-      "tests": 2,
-      "checks": [
-        "static analysis",
-        "release build",
-        "Chrome timer, live chat and image upload"
-      ]
-    },
-    {
-      "id": "bluetooth",
-      "status": "implemented",
-      "checks": [
-        "mock device",
-        "Web Bluetooth fixture including GATT connection, battery read, disconnect and device logs"
-      ],
-      "pending": [
-        "physical lockbox validation"
-      ]
-    },
-    {
-      "id": "android",
-      "status": "debug_apk_verified",
-      "artifact": "apps/client/build/app/outputs/flutter-apk/app-debug.apk",
-      "checks": [
-        "APK signature",
-        "Android manifest Bluetooth permissions",
-        "ARM64 runtime"
-      ],
-      "pending": [
-        "installation and hardware testing on an Android device"
-      ]
-    },
-    {
-      "id": "windows",
-      "status": "build_blocked",
-      "reason": "Visual Studio C++ desktop toolchain is not installed on this host"
-    },
-    {
-      "id": "compose",
-      "status": "configuration_verified",
-      "pending": [
-        "container startup on a Docker daemon"
-      ]
-    }
-  ]
+  "current_stage": 2,
+  "current_task": "Local-first Flutter startup and V1 archive import",
+  "stage_status": {
+    "2": "in_progress",
+    "3": "in_progress",
+    "4": "in_progress",
+    "5": "in_progress",
+    "6": "pending"
+  },
+  "baseline_commit": "52a8995a02a64b7d76f6da82047741635cdf8a5f",
+  "branch": "development/v4-local-first",
+  "completed_stages": [
+    1
+  ],
+  "completed_tasks": [
+    "Verified main revision and 5 backend tests",
+    "Implemented default account-free startup and offline V1 JSON archive"
+  ],
+  "pending_tasks": [
+    "Run Flutter analysis, tests and Web/Android builds",
+    "Map archived records into V4 feature tables",
+    "Integrate validated AI, chat, task, vault, app-time and BLE modules",
+    "Native Windows and Android verification and package delivery"
+  ],
+  "blockers": [
+    "Flutter SDK storage.googleapis.com HTTP 403; task grant pending confirmation",
+    "Real AI and hardware tests require user authorization or participation"
+  ],
+  "test_results": {
+    "backend_baseline": "5 passed",
+    "flutter_startup": "tests authored; not run"
+  },
+  "last_commit": "52a8995a02a64b7d76f6da82047741635cdf8a5f",
+  "next_action": "Use an approved Flutter 3.50.1 SDK, run flutter pub get/analyze/test, then verify startup and integrate completed feature modules.",
+  "updated_at": "2026-12-03T18:43:46+00:00",
+  "historical_stage_1": {
+    "stage": 1,
+    "status": "web_and_android_ready",
+    "verified_at": "2026-12-03",
+    "milestones": [
+      {
+        "id": "backend",
+        "status": "verified",
+        "tests": 5,
+        "checks": [
+          "SQLite migration and workflows",
+          "PostgreSQL 17 migration, Mock dispatch, review and points"
+        ]
+      },
+      {
+        "id": "admin",
+        "status": "verified",
+        "checks": [
+          "390 px Chrome",
+          "authenticated inbox, manual reply, task publishing and review"
+        ]
+      },
+      {
+        "id": "flutter_web",
+        "status": "verified",
+        "tests": 2,
+        "checks": [
+          "static analysis",
+          "release build",
+          "Chrome timer, live chat and image upload"
+        ]
+      },
+      {
+        "id": "bluetooth",
+        "status": "implemented",
+        "checks": [
+          "mock device",
+          "Web Bluetooth fixture including GATT connection, battery read, disconnect and device logs"
+        ],
+        "pending": [
+          "physical lockbox validation"
+        ]
+      },
+      {
+        "id": "android",
+        "status": "debug_apk_verified",
+        "artifact": "apps/client/build/app/outputs/flutter-apk/app-debug.apk",
+        "checks": [
+          "APK signature",
+          "Android manifest Bluetooth permissions",
+          "ARM64 runtime"
+        ],
+        "pending": [
+          "installation and hardware testing on an Android device"
+        ]
+      },
+      {
+        "id": "windows",
+        "status": "build_blocked",
+        "reason": "Visual Studio C++ desktop toolchain is not installed on this host"
+      },
+      {
+        "id": "compose",
+        "status": "configuration_verified",
+        "pending": [
+          "container startup on a Docker daemon"
+        ]
+      }
+    ]
+  }
 }

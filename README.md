@@ -1,4 +1,23 @@
-# Luna Control
+# Luna Control V4 开发分支
+
+默认 Flutter 入口使用本机 SQLite。首次启动进入本地工作区。旧版设置导出的 JSON 可以在「数据」页导入并保存为只读的独立存档。
+
+在 `apps/client` 下使用 Flutter 3.50.1。
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+```
+
+APK 输出在 `apps/client/build/app/outputs/flutter-apk/app-debug.apk`。Windows 的 C++ 桌面工作负载和 Windows SDK 安装好后，在仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。
+
+查看 [进度](progress.json)、[V4 架构](docs/ARCHITECTURE.md)、[测试报告](docs/TEST_REPORT.md)及[阻塞](docs/BLOCKERS.md)。
+
+---
+
+# 第一阶段兼容入口
 
 Luna Control 是一个个人计划、任务审核和留言工具。Flutter 客户端目标为 Android、Windows 与 Web，FastAPI 提供同一套账号、数据与实时消息接口。管理台可独立打开。
 
@@ -37,7 +56,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q backend/tests
 ```
 
-如果任务需要预览 Web 用户端，在 `apps/client` 安装 Flutter 3.50.1 所需依赖，运行 `flutter build web --base-href /app/`。从仓库根目录启动临时开发服务，预览端口可按云端环境的配置调整。
+如果任务需要预览 Web 用户端，在 `apps/client` 安装 Flutter 3.50.1 所需依赖，运行 `flutter build web --base-href /app/ -t lib/legacy_main.dart`。从仓库根目录启动临时开发服务，预览端口可按云端环境的配置调整。
 
 ```bash
 export LUNA_JWT_SECRET="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')"
@@ -55,10 +74,10 @@ export LUNA_JWT_SECRET="$(.venv/bin/python -c 'import secrets; print(secrets.tok
 flutter pub get
 flutter analyze
 flutter test
-flutter build web --base-href /app/
+flutter build web --base-href /app/ -t lib/legacy_main.dart
 ```
 
-Web 产物位于 `apps/client/build/web`。如果要重新生成 Web SQLite 运行文件，运行 `dart run sqflite_common_ffi_web:setup`。运行 `flutter run -d web-server --web-port 7357` 可进行 Web 调试。
+Web 产物位于 `apps/client/build/web`。如果要重新生成 Web SQLite 运行文件，运行 `dart run sqflite_common_ffi_web:setup`。运行 `flutter run -d web-server --web-port 7357 -t lib/legacy_main.dart` 可进行 Web 调试。
 
 ### Android
 
@@ -67,8 +86,8 @@ Web 产物位于 `apps/client/build/web`。如果要重新生成 Web SQLite 运�
 安装 Android SDK Platform 35 和 36、Build Tools 36.0.0、NDK 28.2.13676358，运行 `flutter doctor -v` 确认可用。开发环境可用 USB 调试或 Android 模拟器。
 
 ```powershell
-flutter build apk --debug
-flutter build apk --release '--dart-define=LUNA_API=https://your-luna-host.example'
+flutter build apk --debug -t lib/legacy_main.dart
+flutter build apk --release -t lib/legacy_main.dart '--dart-define=LUNA_API=https://your-luna-host.example'
 ```
 
 模拟器默认连接 `10.0.2.2:8000`。手机需访问同一后端，登录页可配置服务器地址。使用 USB 调试机验证本机后端时，可运行 `adb reverse tcp:8000 tcp:8000`，再在调试版登录页输入 `http://127.0.0.1:8000`。正式安装包应使用自己的 Android 签名，发布环境使用 HTTPS。
@@ -77,7 +96,7 @@ flutter build apk --release '--dart-define=LUNA_API=https://your-luna-host.examp
 
 当前机器缺少 Visual Studio C++ 桌面工具链，Windows 原生构建待验证。
 
-配置 Visual Studio 的 C++ 桌面开发工作负载及 Windows SDK，运行 `flutter doctor -v`。执行 `flutter build windows`，分发时保留 Release 目录里的全部文件。
+配置 Visual Studio 的 C++ 桌面开发工作负载及 Windows SDK，运行 `flutter doctor -v`。执行 `flutter build windows -t lib/legacy_main.dart`，分发时保留 Release 目录里的全部文件。
 
 ## 蓝牙锁盒
 
@@ -105,6 +124,6 @@ docker compose ps
 
 后端 5 项工作流测试通过，Flutter 静态分析和 2 项测试通过。Chrome 上验证了 390 像素布局、留言和实时回复、图片上传、任务审核计分、计时器、模拟锁盒，以及通过浏览器测试替身完成的 Web Bluetooth 连接和电量读取。PostgreSQL 17 验证了迁移、Mock 投递、任务审核和积分，Docker Compose 配置解析通过。
 
-查看 [验证状态](progress.json)、[接口](docs/api.md) 与 [架构](docs/architecture.md)。
+查看 [验证状态](progress.json)、[接口](docs/api.md) 与 [架构](docs/legacy-architecture.md)。
 
 第一阶段提供 Mock 事件通知与 Mock 回复。Dot、Codex、OpenAI、自定义 AI、Email、Slack 和 Webhook 属于后续接入项。第二阶段先在台架确认旧锁盒的名称、电量服务与断开行为，再决定设备协议是否需要扩展。自动提醒送出渠道应经实际验证后启用。

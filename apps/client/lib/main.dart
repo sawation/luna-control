@@ -1,18 +1,11 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
+import 'package:sqflite_common/sqlite_api.dart';
 
-import 'luna_icons.dart';
-
-import 'api.dart';
-import 'ble/controller.dart';
-import 'cache.dart';
 import 'device_page.dart';
-import 'dashboard.dart';
-import 'messages_page.dart';
-import 'profile_pages.dart';
-import 'tasks_page.dart';
+import 'luna_icons.dart';
 import 'ui.dart';
+import 'v4/archive_page.dart';
+import 'v4/local_database.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,437 +13,171 @@ void main() {
 }
 
 class LunaApp extends StatefulWidget {
-  const LunaApp({super.key});
+  const LunaApp({super.key, this.openDatabase});
+
+  final Future<Database> Function()? openDatabase;
 
   @override
   State<LunaApp> createState() => _LunaAppState();
 }
 
 class _LunaAppState extends State<LunaApp> {
-  final api = LunaApi();
-  final cache = LocalCache();
-  StreamSubscription<void>? subscription;
-  bool ready = false;
-  String? user;
-  bool dim = false;
+  late Future<Database> database = _open();
+
+  Future<Database> _open() => widget.openDatabase?.call() ?? openLocalDatabase();
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(initialize());
-  }
-
-  Future<void> initialize() async {
-    await api.initialize();
-    subscription = api.changes.listen((_) {
-      if (user != api.userId && mounted) updateUser();
-    });
-    if (mounted) {
-      setState(() {
-        ready = true;
-        user = api.userId;
-      });
-    }
-  }
-
-  void updateUser() => setState(() {
-    user = api.userId;
-    if (user == null) dim = false;
-  });
-
-  @override
-  void dispose() {
-    unawaited(subscription?.cancel());
-    api.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors =
-        ColorScheme.fromSeed(
-          seedColor: purple,
-          brightness: Brightness.dark,
-        ).copyWith(
-          primary: high,
-          onPrimary: const Color(0xff361144),
-          surface: surface,
-          onSurface: ink,
-          outline: line,
-          secondary: pink,
-          error: const Color(0xffffaec6),
-        );
-    return MaterialApp(
-      title: 'Luna Control',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: colors,
-        scaffoldBackgroundColor: dim
-            ? const Color(0xff1c1229)
-            : const Color(0xff100b18),
-        textTheme: textStyles,
-        fontFamilyFallback: const ['Noto Sans SC'],
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: surface,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: line),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: line),
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            textStyle: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-        ),
-        navigationBarTheme: const NavigationBarThemeData(
-          backgroundColor: surface,
-          indicatorColor: Color(0xff49285a),
-        ),
-        navigationRailTheme: const NavigationRailThemeData(
-          backgroundColor: surface,
-          indicatorColor: Color(0xff49285a),
-          groupAlignment: -.75,
-        ),
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Luna Control',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: purple,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: high,
+        onPrimary: const Color(0xff361144),
+        secondary: pink,
+        surface: surface,
+        onSurface: ink,
+        outline: line,
       ),
-      home: !ready
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : user == null
-          ? LoginPage(api: api, signedIn: updateUser)
-          : Workspace(
-              key: ValueKey(user),
-              api: api,
-              cache: cache,
-              themeChanged: (value) {
-                if (value != dim) setState(() => dim = value);
-              },
-            ),
-    );
-  }
-}
-
-class LoginPage extends StatefulWidget {
-  final LunaApi api;
-  final VoidCallback signedIn;
-
-  const LoginPage({super.key, required this.api, required this.signedIn});
-
-  @override
-  State<LoginPage> createState() => _LoginPageState();
-}
-
-class _LoginPageState extends State<LoginPage> {
-  final email = TextEditingController();
-  final password = TextEditingController();
-  late final endpoint = TextEditingController(text: widget.api.root.toString());
-  bool register = false;
-  bool busy = false;
-  bool advanced = false;
-  String? error;
-
-  Future<void> submit() async {
-    if (busy) return;
-    if (!email.text.contains('@') || password.text.length < 10) {
-      setState(() => error = '请输入有效邮箱和至少 10 个字符的密码');
-      return;
-    }
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await widget.api.configure(endpoint.text);
-      await widget.api.signIn(
-        email: email.text.trim(),
-        password: password.text,
-        register: register,
-      );
-      if (mounted) widget.signedIn();
-    } catch (failure) {
-      if (mounted) setState(() => error = errorText(failure));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    email.dispose();
-    password.dispose();
-    endpoint.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(-.65, -.9),
-          radius: 1.35,
-          colors: [Color(0xff3b204f), Color(0xff100b18)],
-        ),
+      scaffoldBackgroundColor: const Color(0xff100b18),
+      textTheme: textStyles,
+      fontFamilyFallback: const ['Noto Sans SC'],
+      inputDecorationTheme: const InputDecorationTheme(
+        filled: true,
+        fillColor: surface,
+        border: OutlineInputBorder(),
       ),
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 448),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Row(
-                  children: [
-                    Icon(LunaIcons.moonStars, color: high, size: 32),
-                    SizedBox(width: 12),
-                    Text(
-                      'Luna Control',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-                Panel(
-                  accent: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    ),
+    home: FutureBuilder<Database>(
+      future: database,
+      builder: (context, snapshot) {
+        if (snapshot.hasData) return LocalWorkspace(db: snapshot.data!);
+        return Scaffold(
+          body: Center(
+            child: snapshot.hasError
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Heading(
-                        register ? '创建账号' : '登录',
-                        caption: '进入你的专注计划、任务和留言。',
-                      ),
-                      field(email, '邮箱', keyboard: TextInputType.emailAddress),
+                      const Text('无法打开本地数据库。'),
                       const SizedBox(height: 12),
-                      TextField(
-                        controller: password,
-                        obscureText: true,
-                        onSubmitted: (_) => submit(),
-                        decoration: const InputDecoration(labelText: '密码'),
-                      ),
-                      if (advanced) ...[
-                        const SizedBox(height: 12),
-                        field(endpoint, '服务器地址', keyboard: TextInputType.url),
-                      ],
-                      if (error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            error!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 16),
                       FilledButton(
-                        onPressed: busy ? null : submit,
-                        child: Text(
-                          busy
-                              ? '正在处理…'
-                              : register
-                              ? '创建账号'
-                              : '登录',
-                        ),
-                      ),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        children: [
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => setState(() {
-                                    register = !register;
-                                    error = null;
-                                  }),
-                            child: Text(register ? '已有账号，登录' : '创建账号'),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => advanced = !advanced),
-                            child: const Text('服务器地址'),
-                          ),
-                        ],
+                        onPressed: () => setState(() => database = _open()),
+                        child: const Text('重试'),
                       ),
                     ],
-                  ),
-                ),
-              ],
-            ),
+                  )
+                : const CircularProgressIndicator(semanticsLabel: '正在打开本地数据库'),
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
 }
 
-const _nav = <({String label, IconData icon})>[
-  (label: '首页', icon: LunaIcons.house),
-  (label: '留言', icon: LunaIcons.chatCircle),
-  (label: '任务', icon: LunaIcons.checkSquare),
-  (label: '设备', icon: LunaIcons.bluetooth),
-  (label: '设置', icon: LunaIcons.gear),
-  (label: '人格', icon: LunaIcons.sparkle),
-  (label: '历史', icon: LunaIcons.chartBar),
-];
+class LocalWorkspace extends StatefulWidget {
+  const LocalWorkspace({super.key, required this.db});
 
-class Workspace extends StatefulWidget {
-  final LunaApi api;
-  final LocalCache cache;
-  final ValueChanged<bool> themeChanged;
-
-  const Workspace({
-    super.key,
-    required this.api,
-    required this.cache,
-    required this.themeChanged,
-  });
+  final Database db;
 
   @override
-  State<Workspace> createState() => _WorkspaceState();
+  State<LocalWorkspace> createState() => _LocalWorkspaceState();
 }
 
-class _WorkspaceState extends State<Workspace> {
-  late final devices = DeviceController(widget.api);
-  int page = 0;
+class _LocalWorkspaceState extends State<LocalWorkspace> {
+  int selected = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(loadTheme());
-  }
+  static const destinations = [
+    (name: '首页', icon: LunaIcons.house),
+    (name: '数据', icon: LunaIcons.gear),
+    (name: '设备', icon: LunaIcons.bluetooth),
+  ];
 
-  Future<void> loadTheme() async {
-    try {
-      final data = await widget.api.request('/settings') as Json;
-      if (mounted) widget.themeChanged(data['theme'] == 'dim');
-    } catch (_) {}
-  }
+  void navigate(int index) => setState(() => selected = index);
 
-  void navigate(int newPage) => setState(() => page = newPage);
-
-  @override
-  void dispose() {
-    devices.dispose();
-    super.dispose();
-  }
-
-  Widget content() => switch (page) {
-    0 => Dashboard(
-      api: widget.api,
-      cache: widget.cache,
-      device: devices,
-      navigate: navigate,
-    ),
-    1 => MessagesPage(api: widget.api),
-    2 => TasksPage(api: widget.api),
-    3 => DevicePage(controller: devices),
-    4 => SettingsPage(
-      api: widget.api,
-      cache: widget.cache,
-      navigate: navigate,
-      themeChanged: widget.themeChanged,
-    ),
-    5 => PersonaPage(api: widget.api),
-    _ => HistoryPage(api: widget.api),
-  };
+  Widget home() => PageBody(
+    children: [
+      const Heading('首页', caption: '本地工作区'),
+      Panel(
+        accent: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(LunaIcons.moonStars, size: 32, color: high),
+            const SizedBox(height: 12),
+            Text('Luna Control', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            const Text('本地数据库已就绪。'),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () => navigate(1),
+              icon: const Icon(LunaIcons.gear),
+              label: const Text('管理本地数据'),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 780;
-      final contentView = DecoratedBox(
+      final content = DecoratedBox(
         decoration: const BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(.8, -1),
-            radius: 1.2,
-            colors: [Color(0x5e492360), Color(0x00100b18)],
+            radius: 1.3,
+            colors: [Color(0x66492360), Color(0x00100b18)],
           ),
         ),
         child: SafeArea(
-          child: ColoredBox(
-            color: Colors.transparent,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              switchInCurve: const Cubic(.22, 1, .36, 1),
-              child: KeyedSubtree(key: ValueKey(page), child: content()),
-            ),
+          child: KeyedSubtree(
+            key: ValueKey(selected),
+            child: switch (selected) {
+              0 => home(),
+              1 => ArchivePage(db: widget.db),
+              _ => LocalDevicePage(db: widget.db),
+            },
           ),
         ),
       );
       return Scaffold(
-        appBar: wide
-            ? null
-            : AppBar(
-                backgroundColor: surface,
-                title: const Row(
-                  children: [
-                    Icon(LunaIcons.moonStars, color: high),
-                    SizedBox(width: 8),
-                    Text('Luna Control'),
-                  ],
-                ),
-                leading: page >= 5
-                    ? BackButton(onPressed: () => navigate(4))
-                    : null,
-              ),
+        appBar: wide ? null : AppBar(title: const Text('Luna Control')),
         body: wide
             ? Row(
                 children: [
                   NavigationRail(
                     extended: constraints.maxWidth >= 1060,
-                    selectedIndex: page,
+                    selectedIndex: selected,
                     onDestinationSelected: navigate,
                     leading: const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Icon(LunaIcons.moonStars, size: 32, color: high),
                     ),
                     destinations: [
-                      for (final entry in _nav)
+                      for (final item in destinations)
                         NavigationRailDestination(
-                          icon: Icon(entry.icon),
-                          label: Text(entry.label),
+                          icon: Icon(item.icon),
+                          label: Text(item.name),
                         ),
                     ],
                   ),
-                  const VerticalDivider(width: 1, thickness: 1, color: line),
-                  Expanded(child: contentView),
+                  Expanded(child: content),
                 ],
               )
-            : contentView,
+            : content,
         bottomNavigationBar: wide
             ? null
             : NavigationBar(
-                selectedIndex: page >= 5 ? 4 : page,
+                selectedIndex: selected,
                 onDestinationSelected: navigate,
                 destinations: [
-                  for (final entry in _nav.take(5))
-                    NavigationDestination(
-                      icon: Icon(entry.icon),
-                      label: entry.label,
-                    ),
+                  for (final item in destinations)
+                    NavigationDestination(icon: Icon(item.icon), label: item.name),
                 ],
               ),
       );

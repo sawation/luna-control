@@ -1,7 +1,7 @@
 name: luna_control
 description: Personal planning and supervision client.
 publish_to: none
-version: 0.1.0+1
+version: 4.0.0-dev.1+2
 environment:
   sdk: ^3.14.0
 dependencies:
@@ -11,6 +11,7 @@ dependencies:
   bluetooth_low_energy: ^6.2.1
   file_picker: ^13.4.1
   url_launcher: ^6.3.2
+  crypto: ^3.0.7
   http: ^1.5.0
   http_parser: ^4.1.2
   shared_preferences: ^2.5.3

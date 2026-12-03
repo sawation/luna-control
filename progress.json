@@ -1,12 +1,12 @@
 {
-  "current_stage": 2,
-  "current_task": "Local-first Flutter startup and V1 archive import",
+  "current_stage": 6,
+  "current_task": "Cross-platform V4 verification and incomplete native acceptance items",
   "stage_status": {
-    "2": "in_progress",
-    "3": "in_progress",
-    "4": "in_progress",
-    "5": "in_progress",
-    "6": "pending"
+    "2": "offline_startup_verified_siwc_protocol_tested_live_account_pending",
+    "3": "implemented_local_core_background_notifications_and_ai_summaries_pending",
+    "4": "implemented_local_core_native_use_and_system_enforcement_pending",
+    "5": "simulated_ble_verified_physical_pending",
+    "6": "browser_and_automated_tests_verified_installers_and_full_acceptance_pending"
   },
   "baseline_commit": "52a8995a02a64b7d76f6da82047741635cdf8a5f",
   "branch": "development/v4-local-first",
@@ -14,26 +14,45 @@
     1
   ],
   "completed_tasks": [
-    "Verified main revision and 5 backend tests",
-    "Implemented default account-free startup and offline V1 JSON archive"
+    "Local startup from real Flutter entry point",
+    "First-stage JSON archive with idempotent offline import",
+    "Candidate source review and provider capability research",
+    "SIWC OAuth and streaming protocol implementation",
+    "Manual and mock provider selection, personas, chat, tagged memories and foreground reminders",
+    "SQLite tasks, JLPT review, exercise, proof, points, reward ledger and persistent plan timer",
+    "Encrypted private vault, authenticated backup, owner export, draw rules and reward receipts",
+    "App time pools, approvals and deductions with Android and Windows sampling source",
+    "Local independent BLE state and simulated reconnect verification",
+    "Encrypted portable application-data backup and empty-workspace restore",
+    "Reproducible Windows build and MIUI/Windows hardware acceptance notes"
   ],
   "pending_tasks": [
-    "Run Flutter analysis, tests and Web/Android builds",
-    "Map archived records into V4 feature tables",
-    "Integrate validated AI, chat, task, vault, app-time and BLE modules",
-    "Native Windows and Android verification and package delivery"
+    "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
+    "Confirm xAI authorization for Luna Control and implement Grok when approved",
+    "Complete native usage enforcement, reliable alerts, platform tests and Windows tray",
+    "Implement platform-confirmed source-image removal and test file identity and failed-delete recovery",
+    "Complete live V1 migration, remaining N1 and summary workflows, background reminders and device sync",
+    "Build and verify Android APK and Windows EXE and run MIUI/physical BLE and display protection checks"
   ],
   "blockers": [
-    "Flutter SDK storage.googleapis.com HTTP 403; task grant pending confirmation",
-    "Real AI and hardware tests require user authorization or participation"
+    "Android NDK extraction failed: No space left on device",
+    "Windows C++ desktop build and native API verification require a Windows host",
+    "Owner OAuth session needed for ChatGPT and official app/billing eligibility needed for Grok",
+    "MIUI 13 and physical Bluetooth acceptance requires authorized owner-operated hardware"
   ],
   "test_results": {
     "backend_baseline": "5 passed",
-    "flutter_startup": "tests authored; not run"
+    "flutter_analyze": "no issues",
+    "flutter_test": "22 passed",
+    "web_release": "build passed; Chromium 390 and 1280 px smoke passed with external network blocked",
+    "android_timeline": "Java simulated events passed",
+    "android_apk": "Gradle configured; NDK extraction failed due to available disk",
+    "real_ai": "not run",
+    "real_devices": "not run"
   },
-  "last_commit": "52a8995a02a64b7d76f6da82047741635cdf8a5f",
-  "next_action": "Use an approved Flutter 3.50.1 SDK, run flutter pub get/analyze/test, then verify startup and integrate completed feature modules.",
-  "updated_at": "2026-12-03T18:43:46+00:00",
+  "last_commit": "90af3552dcc0eed138a50202cbc571065b5e1479",
+  "next_action": "Read docs/IMPLEMENTATION_STATUS.md. Resume native build on a machine with sufficient NDK space, and schedule one owner-operated ChatGPT/MIUI/BLE validation pass when requested. Continue remaining source work on platform limits, documents/media migration, and native alerts.",
+  "updated_at": "2026-12-03T19:15:11+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

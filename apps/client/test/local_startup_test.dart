@@ -6,6 +6,7 @@ import 'package:luna_control/main.dart';
 import 'package:luna_control/v4/chat/store.dart';
 import 'package:luna_control/v4/legacy_importer.dart';
 import 'package:luna_control/v4/local_database.dart';
+import 'package:luna_control/v4/tasks/store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -72,13 +73,39 @@ void main() {
       await archive.importJson("""
       {"ai_personas":[{"id":"p1","data":{"name":"Luna","prompt":"尊重用户"}}],
        "tasks":[{"id":"t1","title":"学日语","status":"completed","points":12}],
+       "task_submissions":[{"id":"s1","task_id":"t1"}],
+       "task_reviews":[{"id":"r1","submission_id":"s1","approved":true,"note":"已通过"}],
+       "points_ledger":[{"id":"e1","delta":12,"reason":"日语学习"},
+         {"id":"e2","delta":-2,"reason":"手动调整"},
+         {"id":"bad","delta":"12"}],
        "messages":[{"id":"m1","sender":"user","body":"历史消息"},
          {"id":"deleted","sender":"user","body":"deleted","retracted":true}]}
     """);
       final id = (await archive.list()).single['digest'] as String;
       final visitor = LegacyImporter(db);
-      expect(await visitor.import(id), (messages: 1, tasks: 1, personas: 1));
-      expect(await visitor.import(id), (messages: 0, tasks: 0, personas: 0));
+      const empty = (
+        messages: 0,
+        tasks: 0,
+        personas: 0,
+        reviews: 0,
+        pointEntries: 0,
+      );
+      expect(await visitor.import(id), (
+        messages: 1,
+        tasks: 1,
+        personas: 1,
+        reviews: 1,
+        pointEntries: 2,
+      ));
+      expect(await visitor.import(id), empty);
+      await archive.importJson('''
+        {"ai_personas":[],"tasks":[],"messages":[],
+         "points_ledger":[{"id":"e1","delta":12,"reason":"日语学习"}]}
+      ''');
+      final overlapping = (await archive.list()).firstWhere(
+        (record) => record['digest'] != id,
+      );
+      expect(await visitor.import(overlapping['digest'] as String), empty);
       final chats = ChatStore(db);
       final imported = (await chats.threads()).singleWhere(
         (thread) => thread['title'] == '第一阶段对话',
@@ -91,7 +118,16 @@ void main() {
       expect(task['state'], 'done');
       expect(task['points'], 0);
       expect((await chats.personas()).single['profile'], contains('尊重用户'));
-      expect(await archive.list(), hasLength(1));
+      final tasks = TaskStore(db);
+      await tasks.initialize();
+      final review = (await tasks.legacyReviews()).single;
+      expect(review['title'], '学日语');
+      expect(review['note'], '已通过');
+      expect(review['approved'], 1);
+      expect((await tasks.metrics())['points'], 10);
+      expect(await tasks.rewardHistory(), isEmpty);
+      expect(await tasks.badges(), isEmpty);
+      expect(await archive.list(), hasLength(2));
     },
   );
 }

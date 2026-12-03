@@ -96,13 +96,15 @@ class _ArchivePageState extends State<ArchivePage> {
     if (!await confirmChatAction(
       context,
       '将旧版资料复制到当前工作区',
-      '复制对话文字、任务和人格。旧版媒体、审核和积分仍留在存档中。已有 V4 记录会保留。',
+      '复制对话文字、任务、人格、审核和积分流水。旧版媒体需单独备份。',
       action: '复制记录',
     )) {
       return null;
     }
     final migrated = await LegacyImporter(widget.db).import(id);
-    return '新增 ${migrated.messages} 条消息、${migrated.tasks} 项任务、${migrated.personas} 个人格。';
+    return '新增 ${migrated.messages} 条消息、${migrated.tasks} 项任务、'
+        '${migrated.personas} 个人格、${migrated.reviews} 条审核和'
+        '${migrated.pointEntries} 条积分流水。';
   }
 
   Future<String?> exportRecord(String id) async {

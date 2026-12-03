@@ -31,14 +31,15 @@
     "Verified vault import with optional platform-confirmed original image removal",
     "Selected Android game limits with manual override and Windows tray limit notices",
     "Portable backups preserve reminder settings without carrying OS notification permission",
-    "Reproducible Android ARM64 build and native component compilation checks"
+    "Reproducible Android ARM64 build and native component compilation checks",
+    "Migrate V1 review notes and signed point entries without replaying rewards; encrypted restore retains deduplication"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
     "Confirm xAI authorization for Luna Control and implement Grok when approved",
     "Verify on-device Android limits, phone permissions, system notices, source removal and Windows usage notices",
     "Complete Windows enforcement and scheduled delivery when the process is closed",
-    "Migrate old media and review/points records; finish N1 workflows, AI summaries and device sync",
+    "Migrate old media; finish N1 workflows, AI summaries and device sync",
     "Build Android APK and Windows EXE; run MIUI, physical BLE and display protection checks"
   ],
   "blockers": [
@@ -56,11 +57,12 @@
     "android_apk": "Gradle passed NDK extraction; dependency transform hit cloud disk limit; V4 artifact absent",
     "real_ai": "not run",
     "real_devices": "not run",
-    "android_native": "Kotlin sources and aapt2 resources compiled; JNI Android ARM64 ELF built with NDK r28b"
+    "android_native": "Kotlin sources and aapt2 resources compiled; JNI Android ARM64 ELF built with NDK r28b",
+    "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested"
   },
-  "last_commit": "2c79957d8d63c9a96852faa26d10f2365e956862",
-  "next_action": "Resume with old review/points history migration. Refer to docs/PLATFORM_TESTS.md for owner-operated platform verification and scripts/build-android-arm64.sh on a build host with enough space and Flutter Maven access.",
-  "updated_at": "2026-12-03T23:57:07+00:00",
+  "last_commit": "d90c7be88e9c4185e792729b68790e5ed3f1042f",
+  "next_action": "Continue local N1 study workflows and audit existing native checks. Use docs/PLATFORM_TESTS.md and scripts/build-android-arm64.sh on a build host with sufficient space and Flutter Maven access.",
+  "updated_at": "2026-12-03T23:59:38+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

@@ -32,6 +32,14 @@ const taskSchema = [
     points INTEGER NOT NULL, images INTEGER NOT NULL, minutes INTEGER NOT NULL,
     pool TEXT, tomorrow INTEGER NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL
   )''',
+  '''CREATE TABLE IF NOT EXISTS legacy_task_review (
+    id INTEGER PRIMARY KEY, title TEXT NOT NULL, approved INTEGER NOT NULL,
+    note TEXT NOT NULL, created INTEGER NOT NULL
+  )''',
+  '''CREATE TABLE IF NOT EXISTS legacy_point_entry (
+    id INTEGER PRIMARY KEY, delta INTEGER NOT NULL, reason TEXT NOT NULL,
+    created INTEGER NOT NULL
+  )''',
   '''CREATE TABLE IF NOT EXISTS task_badge (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, earned INTEGER NOT NULL
   )''',

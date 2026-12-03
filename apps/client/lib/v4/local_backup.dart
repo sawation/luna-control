@@ -37,6 +37,8 @@ class LocalBackup {
     'local_task',
     'task_proof',
     'task_reward',
+    'legacy_task_review',
+    'legacy_point_entry',
     'task_badge',
     'task_plan',
     'task_plan_suggestion',
@@ -52,6 +54,11 @@ class LocalBackup {
     'ble_devices',
     'ble_events',
   ];
+  static const _optionalTables = {
+    'legacy_migrations',
+    'legacy_task_review',
+    'legacy_point_entry',
+  };
   static const _blobs = {
     'v4_chat_art': 'image',
     'v4_chat_images': 'image',
@@ -140,7 +147,7 @@ class LocalBackup {
         tables.any(
           (table) =>
               input[table] is! List &&
-              !(table == 'legacy_migrations' && !input.containsKey(table)),
+              !(_optionalTables.contains(table) && !input.containsKey(table)),
         )) {
       throw const FormatException('普通备份数据不完整。');
     }

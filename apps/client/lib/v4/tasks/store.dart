@@ -312,6 +312,16 @@ class TaskStore {
   Future<List<LocalRow>> rewardHistory() => db.rawQuery(
     'SELECT r.*,t.title FROM task_reward r JOIN local_task t ON t.id=r.task ORDER BY r.id DESC',
   );
+  Future<List<LocalRow>> legacyReviews() => db.query(
+    'legacy_task_review',
+    orderBy: 'created DESC,id DESC',
+    limit: 20,
+  );
+  Future<List<LocalRow>> legacyPoints() => db.query(
+    'legacy_point_entry',
+    orderBy: 'created DESC,id DESC',
+    limit: 20,
+  );
   Future<List<LocalRow>> badges() =>
       db.query('task_badge', orderBy: 'earned DESC');
   Future<LocalRow> metrics() async {
@@ -331,7 +341,8 @@ class TaskStore {
         )
         .length;
     final points = (await db.rawQuery(
-      'SELECT COALESCE(SUM(points),0) AS total FROM task_reward',
+      'SELECT (SELECT COALESCE(SUM(points),0) FROM task_reward) + '
+      '(SELECT COALESCE(SUM(delta),0) FROM legacy_point_entry) AS total',
     )).single['total'];
     final plan = await db.query(
       'task_plan',

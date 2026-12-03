@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luna_control/v4/chat/platform_reminders.dart';
 import 'package:luna_control/v4/chat/store.dart';
+import 'package:luna_control/v4/legacy_importer.dart';
 import 'package:luna_control/v4/local_backup.dart';
 import 'package:luna_control/v4/local_database.dart';
 import 'package:luna_control/v4/tasks/store.dart';
@@ -30,6 +31,13 @@ void main() {
     final usage = UsageStore(source);
     await usage.initialize();
     await usage.setEnabled(true, DateTime.now());
+    final archive = LegacyArchive(source);
+    await archive.importJson('''
+      {"tasks":[],"messages":[],"ai_personas":[],
+       "points_ledger":[{"id":"entry","delta":17}]}
+    ''');
+    final legacyId = (await archive.list()).single['digest'] as String;
+    await LegacyImporter(source).import(legacyId);
     await source.execute('CREATE TABLE vault_private (data TEXT)');
     await source.insert('vault_private', {'data': 'gallery content'});
     const password = 'stage-six backup test password';
@@ -40,6 +48,8 @@ void main() {
     final memories = await ChatStore(target).memories();
     expect(memories.single['body'], '通过日语 N1');
     expect((await UsageStore(target).settings())['enabled'], 0);
+    expect((await TaskStore(target).metrics())['points'], 17);
+    expect((await LegacyImporter(target).import(legacyId)).pointEntries, 0);
     expect(
       await ChatStore(target).setting(PlatformReminders.optInSetting, 'off'),
       'off',

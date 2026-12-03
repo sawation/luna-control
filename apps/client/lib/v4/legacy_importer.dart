@@ -7,11 +7,17 @@ import 'chat/store.dart';
 import 'local_database.dart';
 import 'tasks/schema.dart';
 
-typedef MigrationCount = ({int messages, int tasks, int personas});
+typedef MigrationCount = ({
+  int messages,
+  int tasks,
+  int personas,
+  int reviews,
+  int pointEntries,
+});
 
 /// Copies selected V1 records into the active workspace, keeping the archive
 /// and preceding V4 records intact. Original identifiers deduplicate exports
-/// that overlap. Old approvals and point balances remain in the archive.
+/// that overlap. Historical approvals and points never run the reward engine.
 class LegacyImporter {
   const LegacyImporter(this.db);
   final Database db;
@@ -37,6 +43,8 @@ class LegacyImporter {
       var messages = 0;
       var tasks = 0;
       var personas = 0;
+      var reviews = 0;
+      var pointEntries = 0;
 
       for (final entry in _rows(data, 'messages')) {
         if (entry['retracted'] == true) continue;
@@ -60,7 +68,8 @@ class LegacyImporter {
         messages++;
       }
 
-      for (final entry in _rows(data, 'tasks')) {
+      final legacyTasks = _rows(data, 'tasks');
+      for (final entry in legacyTasks) {
         final title = _text(entry['title'], 200);
         if (title.isEmpty || !await _claim(tx, 'task', entry)) continue;
         final created = _date(entry['created_at']);
@@ -99,6 +108,43 @@ class LegacyImporter {
         tasks++;
       }
 
+      final taskTitles = {
+        for (final task in legacyTasks)
+          if (task['id'] is String) task['id']: _text(task['title'], 200),
+      };
+      final submissionTasks = {
+        for (final proof in _rows(data, 'task_submissions'))
+          if (proof['id'] is String) proof['id']: proof['task_id'],
+      };
+      for (final entry in _rows(data, 'task_reviews')) {
+        final approved = entry['approved'];
+        if (approved is! bool || !await _claim(tx, 'review', entry)) continue;
+        final title = taskTitles[submissionTasks[entry['submission_id']]];
+        await tx.insert('legacy_task_review', {
+          'title': title ?? '',
+          'approved': approved ? 1 : 0,
+          'note': _text(entry['note'], 4000),
+          'created': _date(entry['created_at']).millisecondsSinceEpoch,
+        });
+        reviews++;
+      }
+
+      for (final entry in _rows(data, 'points_ledger')) {
+        final delta = entry['delta'];
+        if (delta is! int ||
+            delta < -2147483648 ||
+            delta > 2147483647 ||
+            !await _claim(tx, 'point', entry)) {
+          continue;
+        }
+        await tx.insert('legacy_point_entry', {
+          'delta': delta,
+          'reason': _text(entry['reason'], 4000),
+          'created': _date(entry['created_at']).millisecondsSinceEpoch,
+        });
+        pointEntries++;
+      }
+
       for (final entry in _rows(data, 'ai_personas')) {
         final profile = entry['data'];
         if (profile is! Map) continue;
@@ -129,7 +175,13 @@ class LegacyImporter {
         }
         personas++;
       }
-      return (messages: messages, tasks: tasks, personas: personas);
+      return (
+        messages: messages,
+        tasks: tasks,
+        personas: personas,
+        reviews: reviews,
+        pointEntries: pointEntries,
+      );
     });
   }
 

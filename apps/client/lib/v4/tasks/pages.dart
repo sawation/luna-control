@@ -257,6 +257,8 @@ class _TasksPageState extends State<TasksPage> {
           plan.list(),
           tasks.summaries(7),
           widget.db.query('task_plan_suggestion', where: "state='pending'"),
+          tasks.legacyReviews(),
+          tasks.legacyPoints(),
         ]),
         builder: (context, state) {
           final rows = state.data;
@@ -445,6 +447,23 @@ class _TasksPageState extends State<TasksPage> {
                 ListTile(
                   title: Text('${reward['title']} · +${reward['points']} 积分'),
                   subtitle: Text(reward['reason'] as String),
+                ),
+              if (rows[5].isNotEmpty) section(context, '第一阶段审核'),
+              for (final review in rows[5])
+                ListTile(
+                  title: Text(
+                    "${review['title'] == '' ? '旧版任务' : review['title']} · "
+                    "${review['approved'] == 1 ? '通过' : '需要重新提交'}",
+                  ),
+                  subtitle: Text(review['note'] as String),
+                ),
+              if (rows[6].isNotEmpty) section(context, '第一阶段积分流水'),
+              for (final entry in rows[6])
+                ListTile(
+                  title: Text(
+                    "${(entry['delta'] as int) > 0 ? '+' : ''}${entry['delta']} 积分",
+                  ),
+                  subtitle: Text(entry['reason'] as String),
                 ),
             ],
           );

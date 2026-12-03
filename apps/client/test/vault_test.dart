@@ -2,6 +2,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/vault/source_import.dart';
+import 'package:luna_control/v4/vault/vault_crypto.dart';
 import 'package:luna_control/v4/vault/vault_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -41,6 +43,27 @@ void main() {
     vault = VaultStore(db, keys: _Keys());
   });
   tearDown(() => db.close());
+
+  test(
+    'only new verified imports can reach source deletion confirmation',
+    () async {
+      final valid = await png(0xffda72d9);
+      final batch = VaultImportBatch();
+      await batch.add((
+        handle: 'selected-original',
+        read: () async => valid,
+      ), vault);
+      await batch.add((handle: 'duplicate', read: () async => valid), vault);
+      await batch.add((
+        handle: 'invalid',
+        read: () async => Uint8List(0),
+      ), vault);
+      expect(batch.verified, {'selected-original': await digestOf(valid)});
+      expect(batch.imported, 1);
+      expect(batch.duplicates, 1);
+      expect(batch.failed, 1);
+    },
+  );
 
   test(
     'authenticates ciphertext and collapses duplicate image imports',

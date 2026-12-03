@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <exception>
 #include <optional>
 
 #include <flutter/method_channel.h>
@@ -8,6 +9,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "foreground_usage.h"
 #include "utils.h"
+#include "vault_sources.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -99,6 +101,38 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
 
+  vault_sources_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "luna/vault_sources",
+          &flutter::StandardMethodCodec::GetInstance());
+  vault_sources_channel_->SetMethodCallHandler(
+      [this](const auto& method, auto result) {
+        if (method.method_name() != "deleteOne") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* args = method.arguments()
+            ? std::get_if<flutter::EncodableMap>(method.arguments()) : nullptr;
+        if (args == nullptr) {
+          result->Error("arguments", "Missing verified image identity");
+          return;
+        }
+        const auto path = args->find(flutter::EncodableValue("path"));
+        const auto sha = args->find(flutter::EncodableValue("digest"));
+        const auto* file_path = path != args->end() ? std::get_if<std::string>(&path->second) : nullptr;
+        const auto* digest = sha != args->end() ? std::get_if<std::string>(&sha->second) : nullptr;
+        if (file_path == nullptr || digest == nullptr) {
+          result->Error("arguments", "Missing verified image identity");
+          return;
+        }
+        try {
+          const bool removed = ConfirmAndDeleteVaultSource(GetHandle(), Utf16FromUtf8(*file_path), *digest);
+          result->Success(flutter::EncodableValue(removed));
+        } catch (const std::exception&) {
+          result->Error("delete", "Windows kept the original because its identity or access could not be verified");
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -113,6 +147,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   tray_.Clear();
+  vault_sources_channel_.reset();
   reminder_channel_.reset();
   usage_channel_.reset();
   privacy_channel_.reset();

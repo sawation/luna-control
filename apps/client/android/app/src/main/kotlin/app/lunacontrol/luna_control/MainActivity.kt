@@ -10,6 +10,20 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val vaultSources by lazy { VaultSources(this) }
+
+    override fun onDestroy() {
+        vaultSources.close()
+        super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!vaultSources.activityResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
     private var notificationPermission: MethodChannel.Result? = null
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -22,6 +36,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/vault_sources")
+            .setMethodCallHandler { call, result -> vaultSources.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/privacy")
             .setMethodCallHandler { call, result ->
                 val enable = call.arguments as? Boolean

@@ -10,6 +10,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../../ui.dart';
 import '../chat/shared.dart';
 import '../chat/store.dart';
+import 'source_import.dart';
 import 'vault_crypto.dart';
 import 'vault_store.dart';
 
@@ -58,34 +59,33 @@ class _VaultPageState extends State<VaultPage> {
   }
 
   Future<String?> importFiles() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
-    );
-    if (files.isEmpty) return null;
-    var imported = 0;
-    var duplicates = 0;
-    var errors = 0;
-    for (final (index, file) in files.indexed) {
-      if (mounted) {
-        setState(() => status = '正在导入 ${index + 1} / ${files.length}');
-      }
-      try {
-        final length = await file.length();
-        if (length == null || length > maxImageBytes) {
-          throw const FormatException('图片过大或无法读取');
+    final sources = await VaultSources.forPlatform();
+    try {
+      final files = await sources.pick();
+      if (files.isEmpty) return null;
+      final batch = VaultImportBatch();
+      for (final (index, file) in files.indexed) {
+        if (mounted) {
+          setState(() => status = '正在导入 ${index + 1} / ${files.length}');
         }
-        final item = await store.importImage(await file.readAsBytes());
-        if (item.duplicate) {
-          duplicates++;
-        } else {
-          imported++;
-        }
-      } catch (_) {
-        errors++;
+        await batch.add(file, store);
       }
+      final summary =
+          '已导入 ${batch.imported} 张，重复 ${batch.duplicates} 张，失败 ${batch.failed} 张。';
+      if (!mounted || batch.verified.isEmpty) return '$summary 原图保留。';
+      final ask = await confirmChatAction(
+        context,
+        '处理原图',
+        sources.androidSystem
+            ? '$summary 是否请求系统将 ${batch.verified.length} 张已写入并校验的原图移至回收站？'
+            : '$summary 接下来可逐张确认永久删除已写入并校验的原图。',
+        action: '打开系统确认',
+      );
+      if (!ask || !mounted) return '$summary 原图保留。';
+      return '$summary ${await sources.remove(batch.verified)}';
+    } finally {
+      await sources.release();
     }
-    return '已导入 $imported 张，重复 $duplicates 张，失败 $errors 张。失败项目可重新选择。原图仍在原位置。';
   }
 
   Future<String?> choosePassword() =>

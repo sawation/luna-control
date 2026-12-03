@@ -25,7 +25,8 @@
     "Local independent BLE state and simulated reconnect verification",
     "Encrypted portable application-data backup and empty-workspace restore",
     "Reproducible Windows build and MIUI/Windows hardware acceptance notes",
-    "Idempotent V1 migration of conversation text, tasks and persona profiles"
+    "Idempotent V1 migration of conversation text, tasks and persona profiles",
+    "Dashboard overview and reproducible mobile/desktop Chromium smoke test"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -45,15 +46,15 @@
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
     "flutter_test": "23 passed",
-    "web_release": "build passed; Chromium 390 and 1280 px smoke passed with external network blocked",
+    "web_release": "latest source built; Chromium smoke passed at 390 and 1280 px with external requests blocked",
     "android_timeline": "Java simulated events passed",
     "android_apk": "Gradle configured; NDK extraction failed due to available disk",
     "real_ai": "not run",
     "real_devices": "not run"
   },
-  "last_commit": "c8819c66bc1f82e5235728cfff28e7baa7409e00",
+  "last_commit": "574ce2f0192aac6720400e34a262dc41306d00a7",
   "next_action": "Read docs/IMPLEMENTATION_STATUS.md. Resume native build on a machine with sufficient NDK space, and schedule one owner-operated ChatGPT/MIUI/BLE validation pass when requested. Continue remaining source work on platform limits, documents/media migration, and native alerts.",
-  "updated_at": "2026-12-03T19:18:54+00:00",
+  "updated_at": "2026-12-03T19:23:47+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

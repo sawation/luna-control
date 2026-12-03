@@ -268,7 +268,7 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
           const Heading('应用时间'),
           if (status != null) Text(status!),
           if (busy) const LinearProgressIndicator(),
-          if (android)
+          if (native)
             SwitchListTile(
               title: const Text('统计已选应用的前台使用时间'),
               subtitle: Text(
@@ -312,7 +312,7 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
                     : () => perform(() => settings(value.settings)),
                 child: const Text('额度规则'),
               ),
-              if (android)
+              if (native)
                 OutlinedButton(
                   onPressed: busy ? null : () => perform(() async {}),
                   child: const Text('刷新用量'),

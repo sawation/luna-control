@@ -97,7 +97,19 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> respond(int id, String text) async {
     final provider = aiProvider(await store.setting('provider', 'manual'));
     if (provider is ManualProvider) return;
-    final input = await request(id, text);
+    var input = await request(id, text);
+    if (provider is ChatGPTSubscriptionProvider) {
+      if (!mounted ||
+          !await confirmChatAction(
+            context,
+            '确认发送给 ChatGPT',
+            ManualProvider.exportRequest(input),
+            action: '发送文本',
+          )) {
+        return;
+      }
+      input = input.approvedForTransfer();
+    }
     try {
       final buffer = StringBuffer();
       await for (final fragment in provider.streamReply(input)) {

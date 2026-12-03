@@ -1,0 +1,53 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/chat/store.dart';
+import 'package:luna_control/v4/local_backup.dart';
+import 'package:luna_control/v4/local_database.dart';
+import 'package:luna_control/v4/tasks/store.dart';
+import 'package:luna_control/v4/usage/store.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  sqfliteFfiInit();
+
+  test('encrypted restore transfers ordinary records and preserves user data and permissions', () async {
+    final directory = await Directory.systemTemp.createTemp('luna-backup-test');
+    addTearDown(() => directory.delete(recursive: true));
+    Future<Database> open(String name) => openLocalDatabase(
+      factory: databaseFactoryFfiNoIsolate,
+      path: '${directory.path}/$name.sqlite',
+    );
+    final source = await open('source');
+    final target = await open('target');
+    addTearDown(source.close);
+    addTearDown(target.close);
+    final chats = ChatStore(source);
+    await chats.initialize();
+    await chats.saveMemory('学习目标', '通过日语 N1', '日语');
+    final usage = UsageStore(source);
+    await usage.initialize();
+    await usage.setEnabled(true, DateTime.now());
+    await source.execute('CREATE TABLE vault_private (data TEXT)');
+    await source.insert('vault_private', {'data': 'gallery content'});
+    const password = 'stage-six backup test password';
+    final encrypted = await LocalBackup(source).export(password);
+    final targetBackup = LocalBackup(target);
+    await TaskStore(target).initialize();
+    await targetBackup.restore(encrypted, password);
+    final memories = await ChatStore(target).memories();
+    expect(memories.single['body'], '通过日语 N1');
+    expect((await UsageStore(target).settings())['enabled'], 0);
+    expect(
+      await target.rawQuery(
+        "SELECT name FROM sqlite_master WHERE name='vault_private'",
+      ),
+      isEmpty,
+    );
+    await expectLater(
+      targetBackup.restore(encrypted, password),
+      throwsStateError,
+    );
+    expect(await ChatStore(target).memories(), hasLength(1));
+  });
+}

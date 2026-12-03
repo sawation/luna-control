@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../ui.dart';
+import 'chat/shared.dart';
+import 'local_backup.dart';
 import 'local_database.dart';
 
 class ArchivePage extends StatefulWidget {
@@ -18,6 +20,7 @@ class ArchivePage extends StatefulWidget {
 
 class _ArchivePageState extends State<ArchivePage> {
   late final archive = LegacyArchive(widget.db);
+  late final backup = LocalBackup(widget.db);
   late Future<List<Map<String, Object?>>> records = archive.list();
   bool busy = false;
 
@@ -30,6 +33,11 @@ class _ArchivePageState extends State<ArchivePage> {
             .showSnackBar(SnackBar(content: Text(message)));
       }
     } on FormatException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } on StateError catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
@@ -92,10 +100,73 @@ class _ArchivePageState extends State<ArchivePage> {
     return name == null ? null : '存档已导出。';
   }
 
+  Future<String?> exportBackup() async {
+    final password = await askText(
+      context,
+      '备份口令（至少 12 个字符）',
+      limit: 256,
+      obscured: true,
+    );
+    if (password == null) return null;
+    final path = await FilePicker.saveFile(
+      fileName: 'luna-v4.lunadata',
+      bytes: await backup.export(password),
+    );
+    return path == null ? null : '普通数据的加密备份已保存。';
+  }
+
+  Future<String?> restoreBackup() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['lunadata'],
+    );
+    if (file == null || !mounted) return null;
+    final size = await file.length();
+    if (size == null || size > LocalBackup.limit) {
+      throw const FormatException('普通备份超过 16 MiB 或无法读取。');
+    }
+    if (!mounted) return null;
+    final password = await askText(
+      context,
+      '恢复所需的备份口令',
+      limit: 256,
+      obscured: true,
+    );
+    if (password == null) return null;
+    await backup.restore(await file.readAsBytes(), password);
+    if (mounted) setState(() => records = archive.list());
+    return '普通数据已恢复。';
+  }
+
   @override
   Widget build(BuildContext context) => PageBody(
     children: [
       const Heading('本地数据'),
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            section(context, '加密备份'),
+            const Text('包含聊天、任务、额度和设备记录。私人图库在收藏页单独备份。请在空白工作区恢复。'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: busy ? null : () => perform(exportBackup),
+                  child: const Text('保存加密备份'),
+                ),
+                OutlinedButton(
+                  onPressed: busy ? null : () => perform(restoreBackup),
+                  child: const Text('恢复普通数据'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
       Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

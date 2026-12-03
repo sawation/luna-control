@@ -88,10 +88,8 @@ class _VaultPageState extends State<VaultPage> {
     return '已导入 $imported 张，重复 $duplicates 张，失败 $errors 张。失败项目可重新选择。原图仍在原位置。';
   }
 
-  Future<String?> choosePassword() async => showDialog<String>(
-    context: context,
-    builder: (context) => const _PassphraseDialog(),
-  );
+  Future<String?> choosePassword() =>
+      askText(context, '图库备份口令（至少 12 个字符）', limit: 256, obscured: true);
 
   Future<String?> backup() async {
     final password = await choosePassword();
@@ -455,42 +453,4 @@ class _BlurPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BlurPainter oldDelegate) =>
       !listEquals(rgba, oldDelegate.rgba);
-}
-
-class _PassphraseDialog extends StatefulWidget {
-  const _PassphraseDialog();
-
-  @override
-  State<_PassphraseDialog> createState() => _PassphraseDialogState();
-}
-
-class _PassphraseDialogState extends State<_PassphraseDialog> {
-  final input = TextEditingController();
-
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('图库备份口令'),
-    content: TextField(
-      controller: input,
-      obscureText: true,
-      decoration: const InputDecoration(labelText: '至少 12 个字符'),
-      maxLength: 256,
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, input.text),
-        child: const Text('继续'),
-      ),
-    ],
-  );
 }

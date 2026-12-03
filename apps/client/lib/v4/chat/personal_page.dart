@@ -7,6 +7,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../../ui.dart';
 import '../providers.dart';
+import '../siwc/settings_panel.dart';
 import 'shared.dart';
 import 'store.dart';
 
@@ -187,6 +188,7 @@ class _PersonaMemoryPageState extends State<PersonaMemoryPage> {
                         ? const Icon(Icons.check)
                         : null,
                   ),
+                if (state.provider == 'chatgpt') const SubscriptionPanel(),
               ],
             ),
           ),

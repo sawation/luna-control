@@ -30,15 +30,23 @@ Future<String?> askText(
   String value = '',
   int lines = 3,
   int limit = 32000,
+  bool obscured = false,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => _TextInput(title, value, lines, limit),
+  builder: (_) => _TextInput(title, value, lines, limit, obscured),
 );
 
 class _TextInput extends StatefulWidget {
   final String title, initial;
   final int lines, limit;
-  const _TextInput(this.title, this.initial, this.lines, this.limit);
+  final bool obscured;
+  const _TextInput(
+    this.title,
+    this.initial,
+    this.lines,
+    this.limit,
+    this.obscured,
+  );
   @override
   State<_TextInput> createState() => _TextInputState();
 }
@@ -58,7 +66,8 @@ class _TextInputState extends State<_TextInput> {
       controller: text,
       autofocus: true,
       minLines: 1,
-      maxLines: widget.lines,
+      maxLines: widget.obscured ? 1 : widget.lines,
+      obscureText: widget.obscured,
       maxLength: widget.limit,
     ),
     actions: [
@@ -67,7 +76,10 @@ class _TextInputState extends State<_TextInput> {
         child: const Text('取消'),
       ),
       FilledButton(
-        onPressed: () => Navigator.pop(context, text.text.trim()),
+        onPressed: () => Navigator.pop(
+          context,
+          widget.obscured ? text.text : text.text.trim(),
+        ),
         child: const Text('确定'),
       ),
     ],

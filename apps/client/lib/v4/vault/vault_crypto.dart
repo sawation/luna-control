@@ -54,20 +54,24 @@ Future<SecretKey> _recoveryKey(String password, List<int> salt) => Pbkdf2(
   bits: 256,
 ).deriveKeyFromPassword(password: password, nonce: salt);
 
-Future<Uint8List> sealBackup(List<int> data, String password) async {
+Future<Uint8List> sealBackup(
+  List<int> data,
+  String password, {
+  String header = _backupHeader,
+}) async {
   if (password.runes.length < 12) throw const FormatException('备份口令至少 12 个字符');
   final salt = randomBytes(16);
   final key = await _recoveryKey(password, salt);
-  final sealed = await seal(data, key, _backupHeader);
-  return Uint8List.fromList([
-    ...ascii.encode(_backupHeader),
-    ...salt,
-    ...sealed,
-  ]);
+  final sealed = await seal(data, key, header);
+  return Uint8List.fromList([...ascii.encode(header), ...salt, ...sealed]);
 }
 
-Future<Uint8List> openBackup(Uint8List bytes, String password) async {
-  final start = _backupHeader.length;
+Future<Uint8List> openBackup(
+  Uint8List bytes,
+  String password, {
+  String header = _backupHeader,
+}) async {
+  final start = header.length;
   if (bytes.length < start + 44 ||
       bytes.length > maxBackupBytes ||
       !bytes
@@ -75,11 +79,11 @@ Future<Uint8List> openBackup(Uint8List bytes, String password) async {
           .toList()
           .asMap()
           .entries
-          .every((e) => e.value == _backupHeader.codeUnitAt(e.key))) {
-    throw const FormatException('不支持的图库备份');
+          .every((e) => e.value == header.codeUnitAt(e.key))) {
+    throw const FormatException('备份类型或版本无效');
   }
   final key = await _recoveryKey(password, bytes.sublist(start, start + 16));
-  return unseal(Uint8List.sublistView(bytes, start + 16), key, _backupHeader);
+  return unseal(Uint8List.sublistView(bytes, start + 16), key, header);
 }
 
 String imageFormat(Uint8List bytes) {

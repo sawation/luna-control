@@ -1,9 +1,9 @@
 # V4 本地架构
 
-Flutter 默认入口为 `apps/client/lib/main.dart`。启动只依赖本机 SQLite。Android 使用 sqflite，Windows 使用 SQLite FFI，Web 的开发入口使用随仓库附带的 SQLite WASM。界面在数据库成功打开后直接显示工作区。数据库错误提供重试。
+Flutter 默认入口为 `apps/client/lib/main.dart`。启动只依赖本机 SQLite。Android 使用 sqflite，Windows 使用 SQLite FFI，开发测试的 Web 入口使用随仓库附带的 SQLite WASM。手机底栏使用五个主入口，桌面使用侧栏。
 
-新数据使用 `luna_v4.sqlite`。第一阶段的客户端缓存和 FastAPI 数据保持各自原有路径。通过旧客户端导出账号 JSON 后，可以在 V4 的「数据」页保存独立的只读存档。重复导入相同内容只保留一份。存档支持查看和重新导出，当前仍需补充迁移到实时任务、对话和人格表的映射，图片文件也需要单独迁移。
+V4 使用 `luna_v4.sqlite`。第一阶段的客户端缓存和 FastAPI 数据保持原有路径。旧客户端导出的账号 JSON 可以在 V4 数据页保存成独立只读存档。重复导入幂等。存档保留文本，实时业务表迁移和旧版媒体迁移仍待实现。`legacy_main.dart` 提供可选旧版入口。
 
-`legacy_main.dart` 保留第一阶段的 Flutter 入口。FastAPI、后台管理台和后端测试作为可选兼容路径保留。
+统一 `AIProvider` 从本地读取最近对话和相关记忆。ChatGPT 本机 OAuth 使用系统浏览器、官方授权端点、loopback 回调和系统安全存储。Grok 入口保留官方接入阻塞状态。手动和模拟模式本地可用。普通 AI 请求目前仅接收用户预览的文本。
 
-V4 中各功能使用独立的数据库表。蓝牙控制器仅管理用户选中的连接和标准 GATT 电量。本地设备日志与 AI、积分、任务和计时隔离。
+任务、计划、娱乐用量、图片奖励均由 SQLite 台账保存。审核、奖励发放和去重采用事务，图库图片按块加密。普通备份和图库备份使用不同文件格式与口令加密，不含平台密钥。桌面使用时间为相邻采样估计，Android 由系统 UsageEvents 回放。设备日志独立于所有 AI 和任务功能。

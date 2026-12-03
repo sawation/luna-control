@@ -8,6 +8,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../../ui.dart';
 import '../chat/shared.dart';
+import '../usage/store.dart';
 import 'store.dart';
 
 class TasksPage extends StatefulWidget {
@@ -81,6 +82,18 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
+  Future<void> editTask(LocalRow row) async {
+    final usage = UsageStore(widget.db);
+    await usage.initialize();
+    final pools = await usage.balances(DateTime.now());
+    if (!mounted) return;
+    final updated = await showDialog<TaskInput>(
+      context: context,
+      builder: (context) => _EditTask(row: row, pools: pools),
+    );
+    if (updated != null) await tasks.edit(row['id'] as int, updated);
+  }
+
   Future<void> submit(LocalRow row, bool useImage) async {
     final note = await askText(context, '完成证明说明', limit: 8000);
     if (note == null || !mounted) return;
@@ -130,6 +143,18 @@ class _TasksPageState extends State<TasksPage> {
     if (shown != true || !mounted) return;
     final reason = await askText(context, '审核意见', limit: 4000);
     if (reason == null || reason.isEmpty) return;
+    if (decision == 'approve' &&
+        ((row['images'] as int) > 0 || (row['minutes'] as int) > 0)) {
+      if (!mounted ||
+          !await confirmChatAction(
+            context,
+            '审核通过并发放奖励',
+            "${row['points']} 积分 · ${row['images']} 张图片 · ${row['minutes']} 分钟",
+            action: '确认发放',
+          )) {
+        return;
+      }
+    }
     await RewardEngine(tasks).review({
       'action': 'review_task',
       'task_id': id,
@@ -137,8 +162,8 @@ class _TasksPageState extends State<TasksPage> {
       'decision': decision,
       'reason': reason,
       'points': decision == 'approve' ? row['points'] : 0,
-      'images': 0,
-      'minutes': 0,
+      'images': decision == 'approve' ? row['images'] : 0,
+      'minutes': decision == 'approve' ? row['minutes'] : 0,
     }, imported: false);
   }
 
@@ -441,6 +466,8 @@ class _TasksPageState extends State<TasksPage> {
           enabled: !busy,
           onSelected: (action) => perform(() async {
             switch (action) {
+              case 'edit':
+                await editTask(row);
               case 'proof':
                 await submit(row, false);
               case 'photo':
@@ -455,6 +482,7 @@ class _TasksPageState extends State<TasksPage> {
             if (state == 'pending')
               const PopupMenuItem(value: 'active', child: Text('开始')),
             if (['pending', 'active', 'revision'].contains(state)) ...const [
+              PopupMenuItem(value: 'edit', child: Text('编辑任务及奖励')),
               PopupMenuItem(value: 'proof', child: Text('提交文字证明')),
               PopupMenuItem(value: 'photo', child: Text('提交图片证明')),
               PopupMenuItem(value: 'cancelled', child: Text('取消任务')),
@@ -507,4 +535,161 @@ class _PlanClockState extends State<_PlanClock> {
       subtitle: Text('已进行 ${display(elapsed)} · 剩余 ${display(remaining)}'),
     );
   }
+}
+
+class _EditTask extends StatefulWidget {
+  const _EditTask({required this.row, required this.pools});
+  final LocalRow row;
+  final List<UsageRow> pools;
+
+  @override
+  State<_EditTask> createState() => _EditTaskState();
+}
+
+class _EditTaskState extends State<_EditTask> {
+  static const labels = {
+    'title': '任务名称',
+    'description': '说明',
+    'criteria': '完成标准',
+    'estimated': '预计用时（分钟）',
+    'points': '积分',
+    'images': '图片数量',
+    'minutes': '娱乐时间（分钟）',
+  };
+  late final controls = {
+    for (final key in labels.keys)
+      key: TextEditingController(text: '${widget.row[key] ?? ''}'),
+  };
+  late DateTime due = DateTime.fromMillisecondsSinceEpoch(
+    widget.row['due'] as int,
+  );
+  late String category = widget.row['category'] as String;
+  late String difficulty = widget.row['difficulty'] as String;
+  late String? pool = widget.pools.any((row) => row['id'] == widget.row['pool'])
+      ? widget.row['pool'] as String
+      : null;
+  late bool tomorrow = widget.row['tomorrow'] == 1;
+  String? error;
+
+  @override
+  void dispose() {
+    for (final input in controls.values) {
+      input.dispose();
+    }
+    super.dispose();
+  }
+
+  void save() {
+    try {
+      final value = TaskInput(
+        title: controls['title']!.text,
+        description: controls['description']!.text,
+        criteria: controls['criteria']!.text,
+        category: category,
+        difficulty: difficulty,
+        due: due,
+        pool: pool,
+        tomorrow: tomorrow,
+        estimated: int.tryParse(controls['estimated']!.text) ?? -1,
+        points: int.tryParse(controls['points']!.text) ?? -1,
+        images: int.tryParse(controls['images']!.text) ?? -1,
+        minutes: int.tryParse(controls['minutes']!.text) ?? -1,
+      );
+      value.fields();
+      Navigator.pop(context, value);
+    } on FormatException catch (failure) {
+      setState(() => error = failure.message);
+    }
+  }
+
+  Future<void> pickDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final date = await showDatePicker(
+      context: context,
+      initialDate: due.isBefore(today) ? today : due,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 366)),
+    );
+    if (date != null && mounted) {
+      setState(
+        () => due = DateTime(date.year, date.month, date.day, 23, 59, 59),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('编辑任务'),
+    content: SizedBox(
+      width: 520,
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          for (final entry in labels.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TextField(
+                controller: controls[entry.key],
+                keyboardType:
+                    {'title', 'description', 'criteria'}.contains(entry.key)
+                    ? TextInputType.text
+                    : TextInputType.number,
+                decoration: InputDecoration(labelText: entry.value),
+              ),
+            ),
+          DropdownButton<String>(
+            value: category,
+            items: [
+              for (final item in categories.entries)
+                DropdownMenuItem(value: item.key, child: Text(item.value)),
+            ],
+            onChanged: (selected) => setState(() => category = selected!),
+          ),
+          DropdownButton<String>(
+            value: difficulty,
+            items: const [
+              DropdownMenuItem(value: 'easy', child: Text('简单')),
+              DropdownMenuItem(value: 'normal', child: Text('普通')),
+              DropdownMenuItem(value: 'hard', child: Text('困难')),
+            ],
+            onChanged: (selected) => setState(() => difficulty = selected!),
+          ),
+          TextButton(
+            onPressed: pickDate,
+            child: Text('截止时间 · ${stamp(due.toIso8601String())}'),
+          ),
+          if (widget.pools.isNotEmpty)
+            DropdownButton<String>(
+              value: pool,
+              hint: const Text('选择娱乐时间池'),
+              items: [
+                for (final item in widget.pools)
+                  DropdownMenuItem(
+                    value: item['id'] as String,
+                    child: Text(item['name'] as String),
+                  ),
+              ],
+              onChanged: (selected) => setState(() => pool = selected),
+            ),
+          SwitchListTile(
+            title: const Text('娱乐时间奖励次日生效'),
+            value: tomorrow,
+            onChanged: (selected) => setState(() => tomorrow = selected),
+          ),
+          if (error != null)
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(onPressed: save, child: const Text('保存')),
+    ],
+  );
 }

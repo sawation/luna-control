@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common/sqlite_api.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../providers.dart';
 import 'shared.dart';
@@ -159,6 +160,16 @@ class _ChatPageState extends State<ChatPage> {
           )) {
             await Clipboard.setData(ClipboardData(text: export));
           }
+        case 'openChatGPT':
+          await launchUrl(
+            Uri.parse('https://chatgpt.com/'),
+            mode: LaunchMode.externalApplication,
+          );
+        case 'openGrok':
+          await launchUrl(
+            Uri.parse('https://grok.com/'),
+            mode: LaunchMode.externalApplication,
+          );
         case 'import':
           if (!mounted) return;
           final text = await askText(context, '粘贴人工转交的回复', lines: 12);
@@ -377,6 +388,14 @@ class _ChatPageState extends State<ChatPage> {
                     itemBuilder: (_) => [
                       if (user && !image) ...const [
                         PopupMenuItem(value: 'copy', child: Text('预览并复制请求')),
+                        PopupMenuItem(
+                          value: 'openChatGPT',
+                          child: Text('打开 ChatGPT'),
+                        ),
+                        PopupMenuItem(
+                          value: 'openGrok',
+                          child: Text('打开 Grok'),
+                        ),
                         PopupMenuItem(value: 'import', child: Text('导入回复')),
                         PopupMenuItem(value: 'retry', child: Text('重试或重新生成')),
                       ],

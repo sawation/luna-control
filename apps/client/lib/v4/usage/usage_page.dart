@@ -327,7 +327,11 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
                 subtitle: Text(
                   '已用 ${(row['used'] as int) ~/ 60000} 分钟 · 剩余 ${UsageStore.left(row) ~/ 60000} 分钟\n'
                   '基础 ${row['base']} · 奖励 ${row['bonus']} · 扣减 ${row['deduction']}'
-                  '${row['released'] == 1 ? ' · 今日已手动解除' : ''}',
+                  '${row['released'] == 1
+                      ? ' · 今日已手动解除'
+                      : UsageStore.left(row) == 0
+                      ? ' · 已达今日额度'
+                      : ''}',
                 ),
                 trailing: PopupMenuButton<String>(
                   enabled: !busy,

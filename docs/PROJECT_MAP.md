@@ -2,12 +2,18 @@
 
 | 入口或路径 | 用途 |
 | --- | --- |
-| `apps/client/lib/main.dart` | 默认本地入口与桌面、手机导航 |
-| `apps/client/lib/v4/local_database.dart` | V4 SQLite 与旧版只读存档导入 |
-| `apps/client/lib/v4/archive_page.dart` | 旧版存档查看、导入及导出 |
-| `apps/client/lib/legacy_main.dart` | 第一阶段的可选 Flutter 入口 |
-| `apps/client/lib/ble/` | BLE 适配器和连接生命周期 |
-| `backend/app/` | 可选第一阶段 FastAPI |
-| `backend/tests/` | 第一阶段后端回归 |
-| `apps/client/test/` | Flutter 单元和界面测试 |
-| `progress.json` | 对照阶段验证和续接工作 |
+| `apps/client/lib/main.dart` | 默认本地入口、桌面和手机导航 |
+| `apps/client/lib/v4/local_database.dart` | V4 SQLite、旧版只读存档 |
+| `apps/client/lib/v4/local_backup.dart` | 普通数据的加密备份和空白工作区恢复 |
+| `apps/client/lib/v4/siwc/` | ChatGPT OAuth 协议、原生连接与设置 |
+| `apps/client/lib/v4/chat/` | 对话、人格、记忆和提醒 |
+| `apps/client/lib/v4/tasks/` | 任务、证明、奖励与虚拟计时 |
+| `apps/client/lib/v4/vault/` | 加密献礼、去重、抽取与图库备份 |
+| `apps/client/lib/v4/usage/` | 本机额度、审批、记录和 Windows 采样 |
+| `apps/client/android/app/src/main/` | Android 系统使用事件和截图保护 |
+| `apps/client/windows/runner/` | Windows 窗口采样、原生桥接和保护 |
+| `apps/client/lib/ble/` | BLE 适配器和本地历史 |
+| `apps/client/lib/legacy_main.dart`、`backend/` | 可选第一阶段兼容路径 |
+| `apps/client/test/` | Flutter 工作流、SQLite、加密和协议测试 |
+| `docs/USAGE.md`、`docs/PLATFORM_TESTS.md` | 使用与实机验收 |
+| `progress.json` | 当前进度、验证证据和断点 |

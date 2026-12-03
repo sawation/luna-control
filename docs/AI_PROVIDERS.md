@@ -4,9 +4,9 @@
 
 OpenAI 的 SIWC 文档公开了本地个人开源应用和第三方客户端的 ChatGPT 计划用量授权流程。应采用官方注册方式和系统浏览器，Windows 桌面回调及 Android 实机回调都须用本应用验证。仅在真实账号同意后才能确定账号资格、可用模型和剩余额度。文档的 Responses 路径支持发送历史与流式响应，本地记忆由 Luna Control 自行选择和保存。结构化输出、图片及工具需以该授权路径和当时模型实测为准。
 
-个人账号可以通过 ChatGPT 设置为应用配置用量及 credits 使用权限。Luna Control 不启用自动购买与 API Key 回退。在无可核实额度时，设置应显示未知。计划接入目前处于关闭状态。
+个人账号可以通过 ChatGPT 设置为应用配置用量及 credits 使用权限。Luna Control 不启用自动购买与 API Key 回退。在无可核实额度时，设置应显示未知。此分支已实现原生授权、刷新、账号切换、撤销、模型选择及流式文本。上线前需完成个人账号端到端验证；图片、结构化输出及工具的真实能力仍待验证。
 
-[官方 Cookbook](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) · [Quickstart](https://developers.openai.com/siwc/quickstart) · [订阅用量](https://developers.openai.com/siwc/token-sharing-open-source) · [预览限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [用户用量管理](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
+[官方 Cookbook](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) · [Quickstart](https://developers.openai.com/siwc/quickstart) · [订阅用量](https://developers.openai.com/siwc/token-sharing-open-source) · [预览限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [用户用量管理](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites) · [注册细节](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
 
 ## Grok
 

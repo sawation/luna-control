@@ -1,9 +1,15 @@
 # 测试报告
 
-| 范围 | 结果 | 验证方式 |
-| --- | --- | --- |
-| 基线 `52a8995` 后端工作流 | 5 项通过 | `.venv/bin/python -m pytest -q backend/tests` |
-| V4 启动与旧数据存档 | 已编写测试，Flutter 引擎下载待确认 | SQLite FFI 和 390 × 844 界面测试，见 `local_startup_test.dart` |
-| Android / Windows 安装包与原生系统功能 | 等待构建和平台验证 | 见 BLOCKERS.md |
-| 真实 AI 授权、扣额及推理 | 等待官方入口和用户授权 | 无真实账号测试 |
-| 真实蓝牙及小米 11 | 等待设备验证 | 无实机测试 |
+| 范围 | 检查结果 |
+| --- | --- |
+| 第一阶段后端兼容 | `.venv/bin/python -m pytest -q backend/tests`，5 项通过。 |
+| Flutter 静态分析 | Flutter 3.50.1 / Dart 3.14，`flutter analyze --no-pub` 无问题。 |
+| Flutter 自动化 | `flutter test --no-pub` 22 项通过。覆盖本地启动、旧版存档、聊天和人格、计时和任务奖励、应用配额账本、图库和普通加密备份、SIWC 协议、模拟 BLE。 |
+| 浏览器端到端 | `flutter build web --no-pub --no-web-resources-cdn` 成功。Chromium 在所有外部请求禁用时，390 / 1280 像素均打开本地首页、查看数据并从设备页连接模拟设备，显示 78% 电量。 |
+| Android 前台事件算法 | Java 构造事件验证锁屏、屏幕关闭、后台事件、暂停和关机。当前环境用 Eclipse Java Compiler 运行，复现脚本默认使用 `javac`。未在实体 MIUI 上运行 UsageStatsManager。 |
+| 原生 Android 构建 | Gradle 启动并获取依赖，NDK 解压遇到磁盘不足，未生成 APK。 |
+| Windows 原生构建 | 当前为 Linux 环境。提供可复现 PowerShell 脚本，实际 EXE 待验证。 |
+| 实际 ChatGPT / Grok 推理 | 未发送模型请求。ChatGPT 原生账号授权和 Grok 接入资格均待验证。 |
+| 真实蓝牙与截图保护 | 未访问物理设备，待用户授权下实测。 |
+
+如需复现实机流程，见 [平台测试清单](PLATFORM_TESTS.md)。

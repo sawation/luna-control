@@ -1,6 +1,6 @@
 # Luna Control V4 开发分支
 
-默认 Flutter 入口使用本机 SQLite。首次启动进入本地工作区。旧版设置导出的 JSON 可以在「数据」页导入并保存为只读的独立存档。
+默认 Flutter 入口使用本机 SQLite。首次启动进入本地工作区。任务、记忆、应用时间及普通数据备份可在客户端使用。旧版设置导出的 JSON 可以在「数据」页导入并保存为只读的独立存档。
 
 在 `apps/client` 下使用 Flutter 3.50.1。
 
@@ -13,7 +13,7 @@ flutter build apk --debug
 
 APK 输出在 `apps/client/build/app/outputs/flutter-apk/app-debug.apk`。Windows 的 C++ 桌面工作负载和 Windows SDK 安装好后，在仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。
 
-查看 [进度](progress.json)、[V4 架构](docs/ARCHITECTURE.md)、[测试报告](docs/TEST_REPORT.md)及[阻塞](docs/BLOCKERS.md)。
+查看 [进度](progress.json)、[使用说明](docs/USAGE.md)、[V4 架构](docs/ARCHITECTURE.md)、[测试报告](docs/TEST_REPORT.md)、[实机清单](docs/PLATFORM_TESTS.md)、[验收断点](docs/IMPLEMENTATION_STATUS.md)及[阻塞](docs/BLOCKERS.md)。
 
 ---
 

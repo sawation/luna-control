@@ -8,12 +8,15 @@ import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val usageWorker = Executors.newSingleThreadExecutor()
     private val vaultSources by lazy { VaultSources(this) }
 
     override fun onDestroy() {
         vaultSources.close()
+        usageWorker.shutdown()
         super.onDestroy()
     }
 
@@ -89,13 +92,26 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                         "apps" -> result.success(UsageAccess.apps(this))
+                        "limitAvailable" -> result.success(Build.VERSION.SDK_INT >= 26)
+                        "limitRunning" -> result.success(UsageLimitService.running)
+                        "limitPermission" -> {
+                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            result.success(null)
+                        }
                         "slices" -> {
                             val start = call.argument<Number>("from")?.toLong()
                             val until = call.argument<Number>("to")?.toLong()
                             if (start == null || until == null) {
                                 result.error("range", "时间范围无效", null)
                             } else {
-                                result.success(UsageAccess.slices(this, start, until))
+                                usageWorker.execute {
+                                    try {
+                                        val data = UsageAccess.slices(this, start, until)
+                                        runOnUiThread { result.success(data) }
+                                    } catch (_: Exception) {
+                                        runOnUiThread { result.error("usage", "系统使用情况数据暂不可用", null) }
+                                    }
+                                }
                             }
                         }
                         else -> result.notImplemented()

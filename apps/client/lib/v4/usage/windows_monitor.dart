@@ -8,7 +8,10 @@ import 'store.dart';
 /// Polling only while Luna runs. Adjacent samples must agree before counting
 /// the interval. Gaps after sleep or scheduler load do not accrue usage.
 class WindowsUsageMonitor {
-  WindowsUsageMonitor(Database db) : store = UsageStore(db);
+  WindowsUsageMonitor(Database db, {DateTime Function()? clock})
+    : store = UsageStore(db),
+      _clock = clock ?? DateTime.now;
+  final DateTime Function() _clock;
   final UsageStore store;
   static const _channel = MethodChannel('luna/usage');
   late final Future<void> _ready = store.initialize();
@@ -18,15 +21,18 @@ class WindowsUsageMonitor {
   String? _previous;
   int? _previousAt;
   int? lastSample;
+  String? _alertDay;
+  final _alertedPools = <Object?>{};
+  static const _reminders = MethodChannel('luna/reminders');
 
   void start() {
     _timer ??= Timer.periodic(
       const Duration(seconds: 2),
-      (_) => unawaited(_sample()),
+      (_) => unawaited(sample()),
     );
   }
 
-  Future<void> _sample() async {
+  Future<void> sample() async {
     if (_disposed || _busy) return;
     _busy = true;
     try {
@@ -37,7 +43,7 @@ class WindowsUsageMonitor {
         return;
       }
       final app = await _channel.invokeMethod<String>('sample');
-      final now = DateTime.now().millisecondsSinceEpoch;
+      final now = _clock().millisecondsSinceEpoch;
       final at = _previousAt;
       if (_disposed) return;
       if (app != null &&
@@ -53,10 +59,33 @@ class WindowsUsageMonitor {
       _previous = app;
       _previousAt = now;
       lastSample = now;
+      if (app != null && await store.limitEnabled()) {
+        await _alert(app, DateTime.fromMillisecondsSinceEpoch(now));
+      }
     } catch (_) {
       _clear();
     } finally {
       _busy = false;
+    }
+  }
+
+  Future<void> _alert(String app, DateTime now) async {
+    final day = await store.today(now);
+    if (day != _alertDay) {
+      _alertDay = day;
+      _alertedPools.clear();
+    }
+    final pool = await store.exhaustedPool(app, now);
+    if (_disposed || pool == null || !_alertedPools.add(pool['id'])) return;
+    try {
+      await _reminders.invokeMethod<void>('show', {
+        'title': 'Luna Control',
+        'body': "${pool['name']} 的今日额度已用完。打开应用可申请时间或手动解除。",
+      });
+    } on PlatformException {
+      // The OS can suppress notifications. The quota remains visible in Luna.
+    } on MissingPluginException {
+      // A runner without the tray bridge still records local usage.
     }
   }
 

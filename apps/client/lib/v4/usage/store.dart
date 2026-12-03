@@ -24,6 +24,9 @@ class UsageStore {
       reward_cap INTEGER NOT NULL DEFAULT 60, deduct_cap INTEGER NOT NULL DEFAULT 20,
       exempt INTEGER NOT NULL DEFAULT 0)''',
     'INSERT OR IGNORE INTO usage_settings(id) VALUES(1)',
+    'CREATE TABLE IF NOT EXISTS usage_limit_settings('
+        'id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0)',
+    'INSERT OR IGNORE INTO usage_limit_settings(id) VALUES(1)',
     '''CREATE TABLE IF NOT EXISTS usage_pool(
       id TEXT PRIMARY KEY, name TEXT NOT NULL, base INTEGER NOT NULL,
       floor INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1)''',
@@ -43,6 +46,32 @@ class UsageStore {
       reason TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
       approved INTEGER, response TEXT, suggestion TEXT)''',
   ];
+
+  Future<bool> limitEnabled() async =>
+      (await db.query('usage_limit_settings')).single['enabled'] == 1;
+
+  Future<void> setLimitEnabled(bool enabled) async {
+    await db.update('usage_limit_settings', {
+      'enabled': enabled ? 1 : 0,
+    }, where: 'id=1');
+  }
+
+  Future<UsageRow?> exhaustedPool(String app, DateTime now) async {
+    final selected = await db.query(
+      'usage_app',
+      columns: ['pool'],
+      where: 'id=?',
+      whereArgs: [app],
+      limit: 1,
+    );
+    if (selected.isEmpty) return null;
+    final pools = await balances(now);
+    final pool = pools
+        .where((row) => row['id'] == selected.single['pool'])
+        .firstOrNull;
+    if (pool == null || pool['released'] == 1 || left(pool) > 0) return null;
+    return pool;
+  }
 
   Future<UsageRow> settings() async =>
       (await db.query('usage_settings')).single;

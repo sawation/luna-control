@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="luna_usage_limit_label">Luna Control 游戏额度</string>
+    <string name="luna_usage_limit_description">仅识别当前应用的包名，在已选游戏耗尽额度时显示可手动解除的提示。不读取窗口内容。</string>
+</resources>

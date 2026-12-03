@@ -36,6 +36,20 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
   Future<_UsageView> load() async {
     await store.initialize();
     final settings = await store.settings();
+    var platformLimitAvailable = widget.windowsMonitor != null;
+    var platformLimitRunning = platformLimitAvailable;
+    if (android) {
+      try {
+        platformLimitAvailable =
+            await channel.invokeMethod<bool>('limitAvailable') == true;
+        platformLimitRunning =
+            await channel.invokeMethod<bool>('limitRunning') == true;
+      } on PlatformException {
+        platformLimitAvailable = false;
+      } on MissingPluginException {
+        platformLimitAvailable = false;
+      }
+    }
     var permission = false;
     var current = false;
     if (native) {
@@ -78,6 +92,9 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
     }
     return (
       settings: settings,
+      limitEnabled: await store.limitEnabled(),
+      limitAvailable: platformLimitAvailable,
+      limitRunning: platformLimitRunning,
       permission: permission,
       sampled: current,
       pools: await store.balances(DateTime.now()),
@@ -293,6 +310,27 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
             )
           else
             const Text('当前平台可编辑额度与审批记录。系统前台统计尚未接入。'),
+          if (value.limitAvailable)
+            SwitchListTile(
+              title: Text(android ? '为已选游戏显示额度限制' : '系统额度通知'),
+              subtitle: Text(
+                android
+                    ? value.limitRunning
+                          ? '只覆盖系统识别的第三方游戏，可随时手动解除。'
+                          : '需要启用系统无障碍服务。服务只看应用包名。'
+                    : '额度耗尽时在 Windows 通知区域提示。',
+              ),
+              value: value.limitEnabled && value.limitRunning,
+              onChanged: busy
+                  ? null
+                  : (enabled) => perform(() async {
+                      if (android && enabled && !value.limitRunning) {
+                        await channel.invokeMethod<void>('limitPermission');
+                        return;
+                      }
+                      await store.setLimitEnabled(enabled);
+                    }),
+            ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -405,6 +443,9 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
 
 typedef _UsageView = ({
   UsageRow settings,
+  bool limitEnabled,
+  bool limitAvailable,
+  bool limitRunning,
   bool permission,
   bool sampled,
   List<UsageRow> pools,

@@ -1,0 +1,250 @@
+package app.lunacontrol.luna_control
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.database.sqlite.SQLiteDatabase
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.time.Instant
+import java.time.ZoneId
+import java.util.concurrent.Executors
+
+/** An opt-in front-window limit for games the user has explicitly selected. */
+class UsageLimitService : AccessibilityService() {
+    companion object {
+        @Volatile var running = false
+            private set
+        private const val DB = "luna_v4.sqlite"
+        private const val REFRESH_MS = 4000L
+    }
+
+    private data class Limit(val pool: String, val title: String, val day: String)
+    private val handler = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private var foreground: String? = null
+    private var overlay: LinearLayout? = null
+    private var displayed: Limit? = null
+    private var busy = false
+    private val windowManager by lazy { getSystemService(WindowManager::class.java) }
+    private val tick = object : Runnable {
+        override fun run() {
+            refresh()
+            if (running) handler.postDelayed(this, REFRESH_MS)
+        }
+    }
+
+    override fun onServiceConnected() {
+        running = true
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val next = event.packageName?.toString() ?: return
+        if (next == packageName && event.className?.toString() != MainActivity::class.java.name) return
+        if (next == foreground) return
+        foreground = next
+        hide()
+        refresh()
+    }
+
+    override fun onInterrupt() {
+        foreground = null
+        hide()
+    }
+
+    override fun onDestroy() {
+        running = false
+        handler.removeCallbacksAndMessages(null)
+        foreground = null
+        hide()
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    private fun refresh() {
+        val candidate = foreground
+        if (candidate == null || !canCover(candidate)) {
+            hide()
+            return
+        }
+        if (busy || worker.isShutdown) return
+        busy = true
+        worker.execute {
+            val limit = try {
+                readLimit(candidate)
+            } catch (_: Exception) {
+                null
+            }
+            handler.post {
+                busy = false
+                if (!running || candidate != foreground || !canCover(candidate)) {
+                    hide()
+                } else if (limit == null) {
+                    hide()
+                } else if (displayed != limit) {
+                    show(limit)
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun canCover(id: String): Boolean {
+        if (!running || Build.VERSION.SDK_INT < 26 || id == packageName || !UsageAccess.granted(this)) return false
+        if (!getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
+        return try {
+            val info = packageManager.getApplicationInfo(id, 0)
+            info.category == ApplicationInfo.CATEGORY_GAME &&
+                info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readLimit(id: String): Limit? {
+        val file = getDatabasePath(DB)
+        if (!file.isFile) return null
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            val settings = db.rawQuery(
+                """SELECT s.enabled, s.reset_minute, s.cursor,
+                   COALESCE((SELECT enabled FROM usage_limit_settings WHERE id=1),0)
+                   FROM usage_settings s WHERE s.id=1""", null,
+            ).use { row ->
+                if (!row.moveToFirst() || row.getInt(0) != 1 || row.getInt(3) != 1) return null
+                row.getInt(1) to row.getLong(2)
+            }
+            val now = System.currentTimeMillis()
+            if (settings.second > now) return null
+            val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+            val time = local.toLocalTime().withHour(settings.first / 60).withMinute(settings.first % 60)
+                .withSecond(0).withNano(0)
+            val date = if (local.toLocalTime().isBefore(time)) local.toLocalDate().minusDays(1) else local.toLocalDate()
+            val day = date.toString()
+            val start = date.atTime(time).atZone(local.zone).toInstant().toEpochMilli()
+            val target = db.rawQuery(
+                """SELECT p.id, p.name, p.base, p.floor,
+                   COALESCE((SELECT sum(minutes) FROM usage_adjustment WHERE pool=p.id AND day=?),0),
+                   COALESCE((SELECT sum(used_ms) FROM usage_daily WHERE pool=p.id AND day=?),0),
+                   EXISTS(SELECT 1 FROM usage_override WHERE pool=p.id AND day=?), s.cursor
+                   FROM usage_app a JOIN usage_pool p ON a.pool=p.id
+                   JOIN usage_settings s ON s.id=1
+                   JOIN usage_limit_settings limits ON limits.id=1
+                   WHERE a.id=? AND p.active=1 AND s.enabled=1 AND limits.enabled=1
+                   AND s.reset_minute=?""",
+                arrayOf(day, day, day, id, settings.first.toString()),
+            ).use { row ->
+                // Both ledger and cursor come from this one read snapshot.
+                if (!row.moveToFirst() || row.getInt(6) == 1 || row.getLong(7) != settings.second) return null
+                Triple(Limit(row.getString(0), row.getString(1), day),
+                    maxOf(row.getLong(3), row.getLong(2) + row.getLong(4)) * 60000L,
+                    row.getLong(5))
+            }
+            if (target.third >= target.second) return target.first
+            val from = maxOf(start, settings.second)
+            if (from >= now) return null
+            val assignments = db.rawQuery("SELECT id,since FROM usage_app WHERE pool=?", arrayOf(target.first.pool))
+                .use { rows -> buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getLong(1)) } }
+            val pending = UsageAccess.slices(this, from, now).sumOf { slice ->
+                val since = assignments[slice["id"]] ?: return@sumOf 0L
+                val begin = slice["start"] as Long
+                val end = slice["end"] as Long
+                maxOf(0, end - maxOf(begin, since))
+            }
+            return if (target.third + pending >= target.second) target.first else null
+        }
+    }
+
+    private fun show(limit: Limit) {
+        hide()
+        val density = resources.displayMetrics.density
+        val space = (24 * density).toInt()
+        val view = LinearLayout(this).apply {
+            setBackgroundColor(Color.rgb(28, 18, 41))
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(space, space, space, space)
+            isClickable = true
+            addView(TextView(context).apply {
+                text = "${limit.title}\n今日额度已用完"
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+            })
+            addView(Button(context).apply {
+                text = "返回 Luna Control"
+                setOnClickListener {
+                    hide()
+                    foreground = null
+                    startActivity(Intent(context, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                }
+            })
+            addView(Button(context).apply {
+                text = "今天解除该时间池限制"
+                setOnClickListener { release(limit) }
+            })
+        }
+        val parameters = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.OPAQUE,
+        )
+        try {
+            windowManager.addView(view, parameters)
+            overlay = view
+            displayed = limit
+        } catch (_: RuntimeException) {
+            hide()
+        }
+    }
+
+    private fun release(limit: Limit) {
+        hide()
+        foreground = null
+        if (worker.isShutdown) return
+        worker.execute {
+            try {
+                SQLiteDatabase.openDatabase(getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READWRITE).use {
+                    it.execSQL("INSERT OR IGNORE INTO usage_override(day,pool) VALUES(?,?)",
+                        arrayOf(limit.day, limit.pool))
+                }
+            } catch (_: Exception) {
+                handler.post {
+                    if (running) {
+                        startActivity(Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hide() {
+        overlay?.let { view ->
+            try {
+                windowManager.removeView(view)
+            } catch (_: RuntimeException) {
+                // The OS can remove the overlay when permissions are revoked.
+            }
+        }
+        overlay = null
+        displayed = null
+    }
+}

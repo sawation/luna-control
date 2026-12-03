@@ -1,0 +1,4 @@
+<resources>
+    <string name="usage_reminder_label">Luna 娱乐时间提醒</string>
+    <string name="usage_reminder_description">仅检测所选娱乐应用的切换，限额用尽时展示可关闭的提醒。无需访问屏幕内容或控制其他应用。</string>
+</resources>

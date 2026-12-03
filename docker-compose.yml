@@ -1,0 +1,46 @@
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: luna
+      POSTGRES_USER: luna
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U luna -d luna"]
+      interval: 4s
+      timeout: 4s
+      retries: 15
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    environment:
+      LUNA_JWT_SECRET: ${LUNA_JWT_SECRET:?Set LUNA_JWT_SECRET}
+      LUNA_DB_HOST: database
+      LUNA_DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      LUNA_DATA_DIR: /var/lib/luna
+      LUNA_CLIENT_BUILD: /srv/client
+      LUNA_WEB_ORIGINS: ${LUNA_WEB_ORIGINS:-http://localhost:7357,http://127.0.0.1:7357}
+      LUNA_S3_BUCKET: ${LUNA_S3_BUCKET:-}
+      LUNA_S3_ENDPOINT: ${LUNA_S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    ports:
+      - "127.0.0.1:${LUNA_PORT:-8000}:8000"
+    volumes:
+      - uploads:/var/lib/luna
+      - ./apps/client/build/web:/srv/client:ro
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+volumes:
+  postgres:
+  uploads:

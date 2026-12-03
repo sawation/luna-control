@@ -1,0 +1,8 @@
+.env
+.venv
+.toolchain
+.local
+.git
+apps/client
+**/__pycache__
+**/.pytest_cache

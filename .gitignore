@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.obit/
+.venv/
+.toolchain/
+.local/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.dart_tool/
+.flutter-plugins-dependencies
+build/

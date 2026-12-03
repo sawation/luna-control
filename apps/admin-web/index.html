@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Luna Control · 管理台</title>
+  <link rel="stylesheet" href="./admin.css">
+  <script src="./admin.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到内容</a>
+  <header>
+    <a class="brand" href="./"><span class="mark" aria-hidden="true">◑</span> Luna Control</a>
+    <span class="muted">管理台</span>
+    <a class="client" href="/app/">用户端</a>
+    <button id="logout" class="secondary" hidden>退出登录</button>
+  </header>
+  <main id="main">
+    <p id="notice" role="status" aria-live="polite"></p>
+    <section id="login-panel" class="card auth">
+      <h1>登录管理台</h1>
+      <p class="muted">使用 Luna Control 账号登录并处理自己的留言与任务。</p>
+      <form id="login">
+        <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
+        <label>密码<input name="password" type="password" minlength="10" autocomplete="current-password" required></label>
+        <button>登录</button>
+      </form>
+    </section>
+    <div id="board" hidden>
+      <div class="intro">
+        <div><h1>留言板</h1><p id="persona" class="muted"></p></div>
+        <nav aria-label="管理台栏目"><a href="#inbox">消息</a><a href="#tasks">任务</a><a href="#events">事件</a></nav>
+      </div>
+      <div class="grid">
+        <section class="card" id="inbox">
+          <h2>待处理消息 <span class="chip" id="pending"></span></h2>
+          <div id="messages"></div>
+          <form id="reply">
+            <label>人工回复<textarea name="body" rows="3" maxlength="8000" required></textarea></label>
+            <button>发送回复</button>
+          </form>
+        </section>
+        <section class="card" aria-labelledby="review-title">
+          <h2 id="review-title">审核队列</h2>
+          <div id="submissions"></div>
+        </section>
+        <section class="card" id="tasks">
+          <h2>发布学习任务</h2>
+          <form id="task">
+            <label>任务标题<input name="title" maxlength="180" required></label>
+            <label>任务说明<textarea name="description" rows="2" maxlength="4000"></textarea></label>
+            <label>完成标准<input name="criteria" maxlength="2000"></label>
+            <div class="fields">
+              <label>分类<input name="category" value="日语学习" maxlength="40"></label>
+              <label>难度<select name="difficulty"><option value="easy">简单</option><option value="normal" selected>普通</option><option value="hard">困难</option></select></label>
+              <label>积分<input name="points" type="number" min="0" max="1000" value="10" required></label>
+            </div>
+            <label>截止时间<input name="deadline" type="datetime-local"></label>
+            <button>发布任务</button>
+          </form>
+          <div id="task-list"></div>
+        </section>
+        <section class="card">
+          <h2>虚拟积分 <span class="chip" id="points"></span></h2>
+          <form id="adjust">
+            <label>增减分值<input name="delta" type="number" min="-1000" max="1000" required></label>
+            <label>调整原因<input name="reason" maxlength="180" required></label>
+            <button>记录调整</button>
+          </form>
+        </section>
+        <section class="card full" id="events">
+          <h2>事件记录</h2>
+          <form id="request-event">
+            <label>事件名称<select name="event_type"><option value="daily_tasks.requested">今日任务</option><option value="daily_summary.requested">今日总结</option><option value="weekly_summary.requested">本周总结</option></select></label>
+            <button>创建事件</button>
+          </form>
+          <div id="event-list"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

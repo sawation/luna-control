@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../ble/history.dart';
+import 'chat/platform_reminders.dart';
 import 'chat/store.dart';
 import 'legacy_importer.dart';
 import 'tasks/schema.dart';
@@ -88,8 +89,8 @@ class LocalBackup {
         }
         final encoded = jsonEncode([
           for (final row in await tx.query(table))
-            for (final sanitized in [_sanitize(table, row)])
-              sanitized.map(
+            if (_isPortable(table, row))
+              _sanitize(table, row).map(
                 (key, value) => MapEntry(
                   key,
                   value is Uint8List ? base64Encode(value) : value,
@@ -106,6 +107,10 @@ class LocalBackup {
     });
     return sealBackup(json, password, header: _header);
   }
+
+  static bool _isPortable(String table, Map<String, Object?> row) =>
+      table != 'v4_chat_settings' ||
+      row['key'] != PlatformReminders.optInSetting;
 
   static Map<String, Object?> _sanitize(
     String table,
@@ -167,7 +172,9 @@ class LocalBackup {
               throw const FormatException('普通备份字段格式无效。');
             }
           }
-          await tx.insert(table, _sanitize(table, row));
+          if (_isPortable(table, row)) {
+            await tx.insert(table, _sanitize(table, row));
+          }
         }
       }
     });

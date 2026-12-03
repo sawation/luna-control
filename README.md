@@ -8,10 +8,9 @@
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --debug
 ```
 
-APK 输出在 `apps/client/build/app/outputs/flutter-apk/app-debug.apk`。Windows 的 C++ 桌面工作负载和 Windows SDK 安装好后，在仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。
+准备 JDK 21、Android SDK Platform 35 和 36、Build Tools 36.0.0、CMake 3.22.1、NDK 28.2.13676358 后，从仓库根目录运行 `bash scripts/build-android-arm64.sh`。脚本构建并验证 ARM64 调试包，输出在 `apps/client/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk`。Windows 的 C++ 桌面工作负载和 Windows SDK 安装好后，从仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。
 
 查看 [进度](progress.json)、[使用说明](docs/USAGE.md)、[V4 架构](docs/ARCHITECTURE.md)、[测试报告](docs/TEST_REPORT.md)、[实机清单](docs/PLATFORM_TESTS.md)、[验收断点](docs/IMPLEMENTATION_STATUS.md)及[阻塞](docs/BLOCKERS.md)。
 

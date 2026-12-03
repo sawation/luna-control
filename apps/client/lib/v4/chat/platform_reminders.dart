@@ -6,6 +6,7 @@ import 'store.dart';
 class PlatformReminders {
   const PlatformReminders(this.store);
   final ChatStore store;
+  static const optInSetting = 'os_reminders';
   static const _channel = MethodChannel('luna/reminders');
 
   static bool get android =>
@@ -19,7 +20,7 @@ class PlatformReminders {
           await _channel.invokeMapMethod<String, bool>('capability') ?? {};
       return info['enabled'] == true && info['allowed'] == true;
     }
-    if (windows) return await store.setting('os_reminders', 'off') == 'on';
+    if (windows) return await store.setting(optInSetting, 'off') == 'on';
     return false;
   }
 
@@ -33,7 +34,7 @@ class PlatformReminders {
         'slots': await store.reminders(),
       });
     } else if (windows) {
-      await store.setSetting('os_reminders', value ? 'on' : 'off');
+      await store.setSetting(optInSetting, value ? 'on' : 'off');
       if (!value) await _channel.invokeMethod<void>('clear');
     }
     return true;

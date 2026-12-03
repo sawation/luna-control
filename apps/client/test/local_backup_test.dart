@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/chat/platform_reminders.dart';
 import 'package:luna_control/v4/chat/store.dart';
 import 'package:luna_control/v4/local_backup.dart';
 import 'package:luna_control/v4/local_database.dart';
@@ -25,6 +26,7 @@ void main() {
     final chats = ChatStore(source);
     await chats.initialize();
     await chats.saveMemory('学习目标', '通过日语 N1', '日语');
+    await chats.setSetting(PlatformReminders.optInSetting, 'on');
     final usage = UsageStore(source);
     await usage.initialize();
     await usage.setEnabled(true, DateTime.now());
@@ -38,6 +40,10 @@ void main() {
     final memories = await ChatStore(target).memories();
     expect(memories.single['body'], '通过日语 N1');
     expect((await UsageStore(target).settings())['enabled'], 0);
+    expect(
+      await ChatStore(target).setting(PlatformReminders.optInSetting, 'off'),
+      'off',
+    );
     expect(
       await target.rawQuery(
         "SELECT name FROM sqlite_master WHERE name='vault_private'",

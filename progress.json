@@ -24,14 +24,15 @@
     "App time pools, approvals and deductions with Android and Windows sampling source",
     "Local independent BLE state and simulated reconnect verification",
     "Encrypted portable application-data backup and empty-workspace restore",
-    "Reproducible Windows build and MIUI/Windows hardware acceptance notes"
+    "Reproducible Windows build and MIUI/Windows hardware acceptance notes",
+    "Idempotent V1 migration of conversation text, tasks and persona profiles"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
     "Confirm xAI authorization for Luna Control and implement Grok when approved",
     "Complete native usage enforcement, reliable alerts, platform tests and Windows tray",
     "Implement platform-confirmed source-image removal and test file identity and failed-delete recovery",
-    "Complete live V1 migration, remaining N1 and summary workflows, background reminders and device sync",
+    "Migrate old media and review/points records; finish N1 workflows, background reminders and device sync",
     "Build and verify Android APK and Windows EXE and run MIUI/physical BLE and display protection checks"
   ],
   "blockers": [
@@ -43,16 +44,16 @@
   "test_results": {
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
-    "flutter_test": "22 passed",
+    "flutter_test": "23 passed",
     "web_release": "build passed; Chromium 390 and 1280 px smoke passed with external network blocked",
     "android_timeline": "Java simulated events passed",
     "android_apk": "Gradle configured; NDK extraction failed due to available disk",
     "real_ai": "not run",
     "real_devices": "not run"
   },
-  "last_commit": "90af3552dcc0eed138a50202cbc571065b5e1479",
+  "last_commit": "c8819c66bc1f82e5235728cfff28e7baa7409e00",
   "next_action": "Read docs/IMPLEMENTATION_STATUS.md. Resume native build on a machine with sufficient NDK space, and schedule one owner-operated ChatGPT/MIUI/BLE validation pass when requested. Continue remaining source work on platform limits, documents/media migration, and native alerts.",
-  "updated_at": "2026-12-03T19:15:11+00:00",
+  "updated_at": "2026-12-03T19:18:54+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

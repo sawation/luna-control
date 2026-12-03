@@ -13,9 +13,11 @@ import 'v4/chat/store.dart';
 import 'v4/local_database.dart';
 import 'v4/tasks/pages.dart';
 import 'v4/tasks/store.dart';
+import 'v4/usage/store.dart';
 import 'v4/usage/usage_page.dart';
 import 'v4/usage/windows_monitor.dart';
 import 'v4/vault/vault_page.dart';
+import 'v4/vault/vault_store.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -183,29 +185,107 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
         builder: (context, snapshot) {
           final progress = snapshot.data;
           if (progress == null) return const SizedBox.shrink();
-          return Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                section(context, '今日进度'),
-                Text(
-                  '日语 ${progress['studyDone']} / ${progress['studyTotal']} · 运动 ${progress['fitnessDone']} / ${progress['fitnessTotal']}',
+          final tasks = progress.tasks;
+          return Column(
+            children: [
+              if (progress.persona != null || progress.message != null) ...[
+                Panel(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    onTap: () => navigate(1),
+                    leading: CircleAvatar(
+                      backgroundImage: progress.avatar == null
+                          ? null
+                          : MemoryImage(progress.avatar!),
+                      child: progress.avatar == null
+                          ? const Icon(LunaIcons.moonStars)
+                          : null,
+                    ),
+                    title: Text(progress.persona ?? '最近回复'),
+                    subtitle: progress.message == null
+                        ? null
+                        : Text(
+                            progress.message!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                  ),
                 ),
-                Text('积分 ${progress['points']}'),
-                if (progress['plan'] != null)
-                  Text('当前计划 · ${progress['plan']}'),
+                const SizedBox(height: 12),
               ],
-            ),
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    section(context, '今日进度'),
+                    Text(
+                      '日语 ${tasks['studyDone']} / ${tasks['studyTotal']} · 运动 ${tasks['fitnessDone']} / ${tasks['fitnessTotal']}',
+                    ),
+                    Text('积分 ${tasks['points']}'),
+                    if (tasks['plan'] != null) Text('当前计划 · ${tasks['plan']}'),
+                    if (progress.minutes != null)
+                      Text('娱乐剩余 ${progress.minutes} 分钟'),
+                    if (progress.inventory != null)
+                      Text('收藏库 ${progress.inventory} 张'),
+                    if (tasks['lastReward'] != null)
+                      Text('最近奖励 · ${tasks['lastReward']}'),
+                    for (final name in (tasks['tasks'] as List).take(3))
+                      Text(name as String),
+                  ],
+                ),
+              ),
+            ],
           );
         },
       ),
     ],
   );
 
-  Future<LocalRow> dashboard() async {
-    final store = TaskStore(widget.db);
-    await store.initialize();
-    return store.metrics();
+  Future<_DashboardSummary> dashboard() async {
+    final tasks = TaskStore(widget.db);
+    final chats = ChatStore(widget.db);
+    final usage = UsageStore(widget.db);
+    await tasks.initialize();
+    await chats.initialize();
+    await usage.initialize();
+    final points = await tasks.metrics();
+    final active = await chats.activePersonaId();
+    final persona = active > 0
+        ? await chats.profile(active)
+        : <String, String>{};
+    final avatar = active > 0 ? await chats.art(active, 'avatar') : null;
+    final recent = await widget.db.query(
+      'v4_chat_messages',
+      columns: ['body'],
+      where: "role='assistant'",
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    final totals = await usage.balances(DateTime.now());
+    final minutes = totals.isEmpty
+        ? null
+        : totals.fold<int>(0, (sum, row) => sum + UsageStore.left(row)) ~/
+              60000;
+    int? inventory;
+    if (!kIsWeb &&
+        [
+          TargetPlatform.android,
+          TargetPlatform.windows,
+        ].contains(defaultTargetPlatform)) {
+      await VaultStore.ensureSchema(widget.db);
+      final rows = await widget.db.rawQuery(
+        'SELECT COUNT(*) AS total FROM vault_item',
+      );
+      inventory = rows.single['total'] as int;
+    }
+    return (
+      tasks: points,
+      avatar: avatar,
+      persona: persona['name'],
+      message: recent.firstOrNull?['body'] as String?,
+      minutes: minutes,
+      inventory: inventory,
+    );
   }
 
   Future<void> morePages() async {
@@ -260,6 +340,7 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
         appBar: wide ? null : AppBar(title: const Text('Luna Control')),
         body: wide
             ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   NavigationRail(
                     extended: constraints.maxWidth >= 1060,
@@ -315,3 +396,12 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
     },
   );
 }
+
+typedef _DashboardSummary = ({
+  LocalRow tasks,
+  Uint8List? avatar,
+  String? persona,
+  String? message,
+  int? minutes,
+  int? inventory,
+});

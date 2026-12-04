@@ -18,6 +18,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.time.Instant
 import java.time.ZoneId
@@ -159,39 +160,9 @@ class UsageLimitService : AccessibilityService() {
         val view = LinearLayout(this).apply {
             setBackgroundColor(Color.rgb(24, 16, 34))
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             setPadding(space, space, space, space)
             isClickable = true
-            addView(TextView(context).apply {
-                text = "☾  今晚休息"
-                textSize = 26f
-                gravity = Gravity.CENTER
-                setTextColor(Color.rgb(240, 171, 252))
-            })
-            val timer = TextView(context).apply {
-                text = bedtimeTime(bedtime)
-                setTextColor(Color.rgb(245, 233, 255))
-                gravity = Gravity.CENTER
-                setPadding(0, space, 0, space)
-            }
-            bedtimeRemaining = timer
-            addView(timer)
-            addView(TextView(context).apply {
-                text = bedtime.note
-                setTextColor(Color.rgb(169, 154, 184))
-                gravity = Gravity.CENTER
-                maxLines = 3
-                ellipsize = TextUtils.TruncateAt.END
-            })
-            if (bedtime.progress.isNotBlank()) addView(TextView(context).apply {
-                text = bedtime.progress
-                setTextColor(Color.rgb(169, 154, 184))
-                gravity = Gravity.CENTER
-            })
-            addView(Button(context).apply {
-                text = "查看作息与普通解除"
-                setOnClickListener { openBedtime() }
-            })
             addView(Button(context).apply {
                 text = "立即安全退出作息"
                 setOnClickListener {
@@ -208,6 +179,43 @@ class UsageLimitService : AccessibilityService() {
                     }
                 }
             })
+            addView(Button(context).apply {
+                text = "查看作息与普通解除"
+                setOnClickListener { openBedtime() }
+            })
+            addView(ScrollView(context).apply {
+                isFillViewport = true
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    addView(TextView(context).apply {
+                        text = "☾  今晚休息"
+                        textSize = 26f
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.rgb(240, 171, 252))
+                    })
+                    val timer = TextView(context).apply {
+                        text = bedtimeTime(bedtime)
+                        setTextColor(Color.rgb(245, 233, 255))
+                        gravity = Gravity.CENTER
+                        setPadding(0, space, 0, space)
+                    }
+                    bedtimeRemaining = timer
+                    addView(timer)
+                    addView(TextView(context).apply {
+                        text = bedtime.note
+                        setTextColor(Color.rgb(169, 154, 184))
+                        gravity = Gravity.CENTER
+                        maxLines = 3
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                    if (bedtime.progress.isNotBlank()) addView(TextView(context).apply {
+                        text = bedtime.progress
+                        setTextColor(Color.rgb(169, 154, 184))
+                        gravity = Gravity.CENTER
+                    })
+                })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         if (showOverlay(view)) displayedBedtime = bedtime
     }

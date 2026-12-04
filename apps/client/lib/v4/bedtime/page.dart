@@ -37,6 +37,7 @@ class _BedtimePageState extends State<BedtimePage> {
   late Future<bool> service = readService();
   Timer? tick;
   bool busy = false;
+  bool safetyExiting = false;
   static const _usage = MethodChannel('luna/usage');
   bool get android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -104,14 +105,10 @@ class _BedtimePageState extends State<BedtimePage> {
         provider is GrokSubscriptionProvider) {
       throw const FormatException('当前使用本地晚安话。连接可用的生成服务后可按次确认生成。');
     }
-    final progress = await todayCounts();
-    final persona = await chat.profile(await chat.activePersonaId());
-    final input = AIRequest(
-      message:
-          '请写一段两句以内的晚安话。平和、具体，不虚构发生过的事，不施压，也不分析睡眠。'
-          '学习完成 ${progress['studyDone']} 项，运动完成 ${progress['fitnessDone']} 项。',
-      persona: persona['style'] ?? '',
-    );
+    if (!mounted) return;
+    final sources = await chooseGoodnightSources();
+    if (sources == null) return;
+    final input = await prepareGoodnightRequest(widget.db, now, sources);
     if (!mounted ||
         !await confirmChatAction(
           context,
@@ -128,6 +125,67 @@ class _BedtimePageState extends State<BedtimePage> {
       input.approvedForTransfer(),
     )) {
       throw const FormatException('生成暂未完成，继续使用本地晚安话。');
+    }
+  }
+
+  Future<Set<GoodnightSource>?> chooseGoodnightSources() {
+    final selected = <GoodnightSource>{};
+    return showDialog<Set<GoodnightSource>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('选择本次晚安话资料'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final source in GoodnightSource.values)
+                  CheckboxListTile(
+                    title: Text(source.label),
+                    value: selected.contains(source),
+                    onChanged: (checked) => update(() {
+                      if (checked == true) {
+                        selected.add(source);
+                      } else {
+                        selected.remove(source);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, selected),
+              child: const Text('预览资料'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> exitNow() async {
+    setState(() => safetyExiting = true);
+    try {
+      await scheduler.safetyExit(DateTime.now());
+    } on DatabaseException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('暂时无法写入解除记录。可在系统设置关闭应用限制权限。')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          safetyExiting = false;
+          current = status();
+        });
+      }
     }
   }
 
@@ -311,7 +369,9 @@ class _BedtimePageState extends State<BedtimePage> {
                 },
               ),
               if (readyAt != null && !yes)
-                Text('预计 ${stamp(readyAt.toIso8601String())} 可再次确认。'),
+                Text(
+                  '冷静期还剩 ${(readyAt.difference(now).inSeconds + 59) ~/ 60} 分钟，预计 ${stamp(readyAt.toIso8601String())} 可再次确认。',
+                ),
               Wrap(
                 spacing: 8,
                 children: [
@@ -353,11 +413,7 @@ class _BedtimePageState extends State<BedtimePage> {
                     ),
                   ],
                   TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => run(() async {
-                            await scheduler.safetyExit(DateTime.now());
-                          }),
+                    onPressed: safetyExiting ? null : exitNow,
                     child: const Text('立即安全退出作息'),
                   ),
                 ],

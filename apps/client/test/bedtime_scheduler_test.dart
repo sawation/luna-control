@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luna_control/v4/bedtime/goodnight.dart';
 import 'package:luna_control/v4/bedtime/scheduler.dart';
+import 'package:luna_control/v4/chat/store.dart';
 import 'package:luna_control/v4/providers.dart';
+import 'package:luna_control/v4/tasks/store.dart';
 import 'package:luna_control/v4/usage/store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -46,6 +48,93 @@ void main() {
     await db.close();
     await directory.delete(recursive: true);
   });
+
+  test(
+    'goodnight preview only contains selected bounded local fields',
+    () async {
+      final now = DateTime(2026, 12, 4, 22);
+      final chat = ChatStore(db);
+      await chat.initialize();
+      final persona = await chat.savePersona({'name': '晚安测试', 'style': '平和自然'});
+      await chat.selectPersona(persona);
+      await chat.saveMemory('用户偏好', '授权之外的记忆', '隐私');
+      final message = await chat.saveMessage(
+        2,
+        List.filled(200, '甲').join(),
+        role: 'user',
+        state: 'saved',
+      );
+      await chat.finishReply(2, message, '只收录授权文字', 'manual');
+      final hiddenThread = await chat.newThread('另一会话');
+      await chat.saveMessage(
+        hiddenThread,
+        '授权之外的会话',
+        role: 'user',
+        state: 'saved',
+      );
+      final tasks = TaskStore(db, clock: () => now);
+      await tasks.initialize();
+      final done = await tasks.create(
+        TaskInput(
+          title: '今日完成项目',
+          category: 'study',
+          due: now.add(const Duration(hours: 1)),
+        ),
+      );
+      await db.update(
+        'local_task',
+        {'state': 'done'},
+        where: 'id=?',
+        whereArgs: [done],
+      );
+      await tasks.create(
+        TaskInput(
+          title: '次日练习项目',
+          category: 'study',
+          due: now.add(const Duration(days: 1)),
+        ),
+      );
+      final usage = UsageStore(db);
+      await usage.initialize();
+      await db.insert('usage_daily', {
+        'day': await usage.today(now),
+        'pool': 'pool',
+        'app': 'private.id',
+        'used_ms': 720000,
+        'last_seen': 0,
+      });
+
+      final blank = await prepareGoodnightRequest(db, now, {});
+      expect(blank.context, isEmpty);
+      expect(blank.history, isEmpty);
+      final selective = await prepareGoodnightRequest(db, now, {
+        GoodnightSource.tomorrow,
+      });
+      expect(selective.tasks.single, contains('次日练习项目'));
+      expect(selective.persona, isEmpty);
+      expect(selective.history, isEmpty);
+      final input = await prepareGoodnightRequest(
+        db,
+        now,
+        GoodnightSource.values.toSet(),
+      );
+      expect(input.persona, contains('平和自然'));
+      expect(
+        input.tasks,
+        containsAll([
+          contains('学习完成 1 项'),
+          contains('今日完成项目'),
+          contains('12 分钟'),
+        ]),
+      );
+      expect(input.history, hasLength(2));
+      expect(input.history.first.text, hasLength(180));
+      final preview = ManualProvider.exportRequest(input);
+      expect(preview, isNot(contains('授权之外')));
+      expect(preview, isNot(contains('private.id')));
+      expect(input.allowTransfer, isFalse);
+    },
+  );
 
   test('anticipation is deduplicated and goodnight fallback never invokes without consent', () async {
     final friday = DateTime(2026, 12, 4, 23, 15);
@@ -198,11 +287,12 @@ void main() {
     expect(actions.first['reason'], 'optional');
     final nextWeek = now.add(const Duration(days: 7));
     await scheduler.request(nextWeek);
+    await scheduler.takeWarning(end.add(const Duration(days: 7)));
+    expect(await db.query('bedtime_pending'), isEmpty);
     expect(
       (await scheduler.status(end.add(const Duration(days: 7)))).confirmAt,
       isNull,
     );
-    expect(await db.query('bedtime_pending'), isEmpty);
   });
 
   test(

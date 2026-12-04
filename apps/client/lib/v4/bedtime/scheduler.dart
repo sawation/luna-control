@@ -141,6 +141,13 @@ class BedtimeScheduler {
 
   Future<BedtimeWindow?> takeWarning(DateTime now) =>
       db.transaction((tx) async {
+        if ((await tx.query(
+          'bedtime_pending',
+          columns: ['session'],
+          limit: 1,
+        )).isNotEmpty) {
+          await _status(tx, (await _active(tx, now.toLocal())).window);
+        }
         final settings = (await tx.query('bedtime_settings')).single;
         final lead = settings['lead'] as int;
         if (settings['enabled'] != 1 || lead == 0) return null;

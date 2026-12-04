@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:luna_control/v4/local_backup.dart';
 import 'package:luna_control/v4/local_database.dart';
 import 'package:luna_control/v4/tasks/store.dart';
 import 'package:luna_control/v4/usage/store.dart';
+import 'package:luna_control/v4/vault/vault_crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -28,6 +30,7 @@ void main() {
     await chats.initialize();
     await chats.saveMemory('学习目标', '通过日语 N1', '日语');
     await chats.setSetting(PlatformReminders.optInSetting, 'on');
+    await chats.setSetting('future_device_setting', 'never portable');
     final usage = UsageStore(source);
     await usage.initialize();
     await usage.setEnabled(true, DateTime.now());
@@ -44,6 +47,25 @@ void main() {
     final encrypted = await LocalBackup(source).export(password);
     final targetBackup = LocalBackup(target);
     await TaskStore(target).initialize();
+    final seeds = await target.query('local_task', orderBy: 'id');
+    const header = 'LUNA-DATA-1\n';
+    final document = jsonDecode(
+      utf8.decode(await openBackup(encrypted, password, header: header)),
+    ) as Map<String, dynamic>;
+    document['tables']['study_attempt'] = [
+      {'id': 1, 'unsupported_column': 'reject and roll back'},
+    ];
+    final invalid = await sealBackup(
+      utf8.encode(jsonEncode(document)),
+      password,
+      header: header,
+    );
+    await expectLater(
+      targetBackup.restore(invalid, password),
+      throwsFormatException,
+    );
+    expect(await target.query('local_task', orderBy: 'id'), seeds);
+    expect(await ChatStore(target).memories(), isEmpty);
     await targetBackup.restore(encrypted, password);
     final memories = await ChatStore(target).memories();
     expect(memories.single['body'], '通过日语 N1');
@@ -54,6 +76,7 @@ void main() {
       await ChatStore(target).setting(PlatformReminders.optInSetting, 'off'),
       'off',
     );
+    expect(await ChatStore(target).setting('future_device_setting', ''), '');
     expect(
       await target.rawQuery(
         "SELECT name FROM sqlite_master WHERE name='vault_private'",

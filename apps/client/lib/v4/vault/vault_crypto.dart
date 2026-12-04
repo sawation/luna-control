@@ -83,7 +83,11 @@ Future<Uint8List> openBackup(
     throw const FormatException('备份类型或版本无效');
   }
   final key = await _recoveryKey(password, bytes.sublist(start, start + 16));
-  return unseal(Uint8List.sublistView(bytes, start + 16), key, header);
+  try {
+    return await unseal(Uint8List.sublistView(bytes, start + 16), key, header);
+  } on SecretBoxAuthenticationError {
+    throw const FormatException('备份口令错误或文件内容已损坏。');
+  }
 }
 
 String imageFormat(Uint8List bytes) {

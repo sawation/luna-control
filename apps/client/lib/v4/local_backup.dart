@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../ble/history.dart';
-import 'chat/platform_reminders.dart';
 import 'chat/store.dart';
 import 'legacy_importer.dart';
 import 'tasks/schema.dart';
@@ -117,7 +116,7 @@ class LocalBackup {
 
   static bool _isPortable(String table, Map<String, Object?> row) =>
       table != 'v4_chat_settings' ||
-      row['key'] != PlatformReminders.optInSetting;
+      const {'provider', 'persona', 'reminders'}.contains(row['key']);
 
   static Map<String, Object?> _sanitize(
     String table,
@@ -197,7 +196,7 @@ class LocalBackup {
       'local_task':
           "template IS NULL OR state!='pending' OR points!=0 OR "
           "images!=0 OR minutes!=0 OR difficulty!='normal' OR description!='' "
-          "OR finished IS NOT NULL OR NOT EXISTS(SELECT 1 FROM task_template t "
+          "OR finished IS NOT NULL OR pool IS NOT NULL OR tomorrow!=0 OR NOT EXISTS(SELECT 1 FROM task_template t "
           "WHERE t.id=local_task.template AND t.title=local_task.title "
           "AND t.criteria=local_task.criteria AND t.minutes=local_task.estimated "
           "AND t.category=local_task.category)",

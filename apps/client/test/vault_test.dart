@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -108,11 +109,35 @@ void main() {
   );
 
   test(
-    'portable backup restores on a new key and refuses a wrong passphrase',
+    'portable backup preserves reward consumption and deleted image IDs',
     () async {
       final source = await png(0xff9333ea);
       final item = await vault.importImage(source);
-      final backup = await vault.backup('recovery passphrase for tests');
+      await vault.setRules(
+        maxCount: 1,
+        allowRepeat: false,
+        repeatView: false,
+        hours: 0,
+      );
+      Future<void> grant(String request) => db.transaction(
+        (tx) =>
+            VaultStore.grant(tx, requestId: request, count: 1, reason: '学习完成'),
+      );
+      await grant('used-picture');
+      await vault.openReward('used-picture', item.id);
+      final removed = await vault.importImage(await png(0xff192933));
+      await grant('deleted-picture');
+      await vault.deleteItem(removed.id);
+      const password = 'recovery passphrase for tests';
+      final backup = await vault.backup(password);
+      final archive = jsonDecode(
+        utf8.decode(await openBackup(backup, password)),
+      ) as Map<String, dynamic>;
+      archive['sequence'] = item.id;
+      final replay = await sealBackup(
+        utf8.encode(jsonEncode(archive)),
+        password,
+      );
       final restoredDb = await databaseFactoryFfiNoIsolate.openDatabase(
         inMemoryDatabasePath,
         options: OpenDatabaseOptions(singleInstance: false),
@@ -122,11 +147,26 @@ void main() {
       final restored = VaultStore(restoredDb, keys: _Keys());
       await expectLater(
         restored.restore(backup, 'wrong backup passphrase'),
-        throwsA(isA<Exception>()),
+        throwsFormatException,
       );
       expect(await restored.gallery(), isEmpty);
-      await restored.restore(backup, 'recovery passphrase for tests');
+      await restored.restore(replay, password);
       expect(await restored.ownerExport(item.id), source);
+      expect(await restored.history(), hasLength(2));
+      expect(
+        (await restored.drawItems('deleted-picture')).single['present'],
+        isNull,
+      );
+      await expectLater(
+        restored.openReward('used-picture', item.id),
+        throwsStateError,
+      );
+      final uploaded = await restored.importImage(await png(0xffe2d4f2));
+      expect(uploaded.id, greaterThan(removed.id));
+      expect(
+        (await restored.drawItems('deleted-picture')).single['present'],
+        isNull,
+      );
     },
   );
 }

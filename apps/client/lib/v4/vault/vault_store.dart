@@ -387,9 +387,16 @@ class VaultStore {
   }
 
   Future<void> restore(Uint8List archive, String password) async {
-    final json = jsonDecode(
-      utf8.decode(await openBackup(archive, password)),
-    ) as Map<String, dynamic>;
+    final json = jsonDecode(utf8.decode(await openBackup(archive, password)));
+    if (json is! Map<String, dynamic> ||
+        json['items'] is! List ||
+        json['rules'] is! Map<String, dynamic> ||
+        json['claims'] is! List ||
+        json['draws'] is! List ||
+        json['sequence'] is! int ||
+        (json['sequence'] as int) < 0) {
+      throw const FormatException('图库备份结构无效');
+    }
     await db.transaction((txn) async {
       if ((await txn.query(
             'vault_item',
@@ -405,12 +412,20 @@ class VaultStore {
       }
       final key = await _key(txn);
       for (final item in json['items'] as List) {
+        if (item is! Map<String, dynamic> ||
+            item['id'] is! int ||
+            (item['id'] as int) < 1 ||
+            item['imported'] is! int ||
+            item['tag'] is! String ||
+            (item['tag'] as String).length > 128 ||
+            item['data'] is! String) {
+          throw const FormatException('图库备份的图片记录无效');
+        }
         final bytes = base64Decode(item['data'] as String);
         final ext = imageFormat(bytes);
         final tiny = await thumbnail(bytes);
         final fp = await privateDigest(await digestOf(bytes), key);
         final id = item['id'] as int;
-        if (id < 1) throw const FormatException('图片编号无效');
         await _insert(
           txn,
           key,
@@ -425,9 +440,14 @@ class VaultStore {
         await _read(txn, id, key);
       }
       final rules = json['rules'] as Map<String, dynamic>;
-      final maxCount = rules['max_count'] as int;
-      final hours = rules['view_hours'] as int;
-      if (maxCount < 0 ||
+      final maxCount = rules['max_count'];
+      final hours = rules['view_hours'];
+      const flag = {0, 1};
+      if (maxCount is! int ||
+          hours is! int ||
+          !flag.contains(rules['allow_repeat']) ||
+          !flag.contains(rules['repeat_view']) ||
+          maxCount < 0 ||
           maxCount > _hardGrantLimit ||
           hours < 0 ||
           hours > 8760) {
@@ -439,7 +459,33 @@ class VaultStore {
         'repeat_view': rules['repeat_view'] == 1 ? 1 : 0,
         'view_hours': hours,
       }, where: 'id=1');
+      final remaining = <String, int>{};
       for (final claim in json['claims'] as List) {
+        if (claim is! Map<String, dynamic> ||
+            claim['request'] is! String ||
+            claim['reason'] is! String ||
+            claim['count'] is! int ||
+            claim['created'] is! int ||
+            !flag.contains(claim['repeat_requested']) ||
+            !flag.contains(claim['repeat_view'])) {
+          throw const FormatException('图库备份的奖励记录无效');
+        }
+        final request = claim['request'] as String;
+        final reason = claim['reason'] as String;
+        final count = claim['count'] as int;
+        final expires = claim['expires'];
+        if (remaining.containsKey(request) ||
+            request.trim().isEmpty ||
+            request.length > 160 ||
+            reason.trim().isEmpty ||
+            reason.length > 1000 ||
+            count < 1 ||
+            count > _hardGrantLimit ||
+            (expires != null &&
+                (expires is! int || expires <= (claim['created'] as int)))) {
+          throw const FormatException('图库备份的奖励记录无效');
+        }
+        remaining[request] = count;
         await txn.insert('vault_claim', {
           for (final name in [
             'request',
@@ -453,14 +499,31 @@ class VaultStore {
             name: claim[name],
         });
       }
+      var sequence = json['sequence'] as int;
       for (final draw in json['draws'] as List) {
+        if (draw is! Map<String, dynamic> ||
+            draw['request'] is! String ||
+            draw['item'] is! int ||
+            (draw['item'] as int) < 1 ||
+            !flag.contains(draw['viewed'])) {
+          throw const FormatException('图库备份的抽取记录无效');
+        }
+        final request = draw['request'] as String;
+        final count = remaining[request] ?? 0;
+        if (count < 1) throw const FormatException('图库备份的奖励引用无效');
+        remaining[request] = count - 1;
+        final item = draw['item'] as int;
+        // Deleted images still reserve their historical reward IDs.
+        sequence = max(sequence, item);
         await txn.insert('vault_draw', {
-          'request': draw['request'],
-          'item': draw['item'],
+          'request': request,
+          'item': item,
           'viewed': draw['viewed'],
         });
       }
-      final sequence = json['sequence'] as int;
+      if (remaining.values.any((count) => count != 0)) {
+        throw const FormatException('图库备份的奖励记录不完整');
+      }
       final current = await txn.rawQuery(
         "SELECT seq FROM sqlite_sequence WHERE name='vault_item'",
       );

@@ -8,6 +8,7 @@ import 'chat/store.dart';
 import 'legacy_importer.dart';
 import 'rp/engine.dart';
 import 'tasks/schema.dart';
+import 'tasks/store.dart' show StudyStore;
 import 'usage/store.dart';
 import 'vault/vault_crypto.dart';
 
@@ -47,6 +48,7 @@ class LocalBackup {
     'task_plan',
     'task_plan_suggestion',
     'study_item',
+    'study_audio',
     'study_attempt',
     'usage_settings',
     'usage_pool',
@@ -66,11 +68,13 @@ class LocalBackup {
     'rp_feedback',
     'rp_examples',
     'rp_model_style',
+    'study_audio',
   };
   static const _blobs = {
     'v4_chat_art': 'image',
     'v4_chat_images': 'image',
     'task_proof': 'photo',
+    'study_audio': 'wav',
   };
 
   Future<void> _prepare() async {
@@ -166,6 +170,7 @@ class LocalBackup {
       for (final table in tables.reversed) {
         await tx.delete(table);
       }
+      final audioQuestions = <int>{};
       for (final table in tables) {
         final allowed = (await tx.rawQuery('PRAGMA table_info($table)'))
             .map((column) => column['name'])
@@ -189,9 +194,20 @@ class LocalBackup {
             }
           }
           if (_isPortable(table, row)) {
+            if (table == 'study_audio') {
+              final item = row['item'];
+              if (row['wav'] is! Uint8List || item is! int) {
+                throw const FormatException('备份中的听力音频无效。');
+              }
+              audioQuestions.add(item);
+            }
             await tx.insert(table, _sanitize(table, row));
           }
         }
+      }
+      for (final item in audioQuestions) {
+        await StudyStore.checkListeningQuestion(tx, item);
+        await StudyStore.readListeningAudio(tx, item);
       }
       await tx.execute('INSERT OR IGNORE INTO rp_settings(id) VALUES(1)');
     });

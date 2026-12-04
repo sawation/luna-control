@@ -9,6 +9,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../../ui.dart';
 import '../chat/shared.dart';
 import '../usage/store.dart';
+import 'listening_exercise.dart';
 import 'store.dart';
 
 class TasksPage extends StatefulWidget {
@@ -202,12 +203,31 @@ class _TasksPageState extends State<TasksPage> {
       setState(() => status = '当前没有待练习题目。');
       return;
     }
-    final item = queue.first;
-    final text = await askText(
-      context,
-      '${studyKinds[item['kind']]} · ${item['prompt']}',
-      limit: 4000,
-    );
+    await practiceQuestion(queue.first);
+  }
+
+  Future<void> practiceListening() async {
+    final item = await study.nextListening();
+    if (!mounted) return;
+    if (item == null) {
+      setState(() => status = '请先导入类别为 listening 的题目。');
+      return;
+    }
+    await practiceQuestion(item);
+  }
+
+  Future<void> practiceQuestion(LocalRow item) async {
+    final text = item['kind'] == 'listening'
+        ? await showDialog<String>(
+            context: context,
+            builder: (context) =>
+                ListeningExercise(study: study, question: item),
+          )
+        : await askText(
+            context,
+            '${studyKinds[item['kind']]} · ${item['prompt']}',
+            limit: 4000,
+          );
     if (text == null) return;
     final correct = await study.answer(item['id'] as int, text);
     if (mounted) {
@@ -407,6 +427,12 @@ class _TasksPageState extends State<TasksPage> {
                               ? null
                               : () => perform(() => practice(true)),
                           child: const Text('练习错题'),
+                        ),
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => perform(practiceListening),
+                          child: const Text('听力练习'),
                         ),
                         OutlinedButton(
                           onPressed: busy ? null : () => perform(takeMock),

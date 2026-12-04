@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:sqflite_common/sqlite_api.dart';
@@ -7,6 +8,7 @@ import '../chat/store.dart';
 import '../usage/rewards.dart' show grantTaskTime;
 import '../usage/store.dart';
 import '../vault/vault_store.dart';
+import 'listening_clip.dart';
 import 'schema.dart';
 
 typedef LocalRow = Map<String, Object?>;
@@ -26,7 +28,7 @@ const studyKinds = {
   'grammar': '语法',
   'ordering': '语法排序',
   'reading': '阅读',
-  'listening': '听力笔记',
+  'listening': '听力',
   'mock': '模拟题',
 };
 
@@ -661,6 +663,8 @@ class StudyStore {
   final TaskStore owner;
   StudyStore(this.owner);
   static const mockLength = 20;
+  // Small rows keep large WAV files within Android's CursorWindow row limit.
+  static const _audioChunkSize = 64 * 1024;
   static Map<String, String> definition(Object? item) {
     if (item is! Map ||
         !studyKinds.containsKey(item['kind']) ||
@@ -707,6 +711,82 @@ class StudyStore {
     orderBy: 'next_ms,id',
     limit: 100,
   );
+
+  Future<LocalRow?> nextListening() async => (await owner.db.query(
+    'study_item',
+    where: "kind='listening'",
+    orderBy: 'next_ms,id',
+    limit: 1,
+  )).firstOrNull;
+
+  Future<ListeningClip?> listeningAudio(int question) =>
+      readListeningAudio(owner.db, question);
+
+  static Future<ListeningClip?> readListeningAudio(
+    DatabaseExecutor db,
+    int question,
+  ) async {
+    final rows = await db.query(
+      'study_audio',
+      columns: ['part', 'wav'],
+      where: 'item=?',
+      whereArgs: [question],
+      orderBy: 'part',
+    );
+    if (rows.isEmpty) return null;
+    final bytes = BytesBuilder(copy: false);
+    for (final (index, row) in rows.indexed) {
+      final chunk = row['wav'];
+      if (row['part'] != index ||
+          chunk is! Uint8List ||
+          (index != rows.length - 1 && chunk.length != _audioChunkSize)) {
+        throw const FormatException('本地听力音频损坏，请重新导入。');
+      }
+      bytes.add(chunk);
+    }
+    return ListeningClip.read(bytes.takeBytes());
+  }
+
+  Future<ListeningClip> attachListeningAudio(
+    int question,
+    Uint8List bytes,
+  ) async {
+    final clip = ListeningClip.read(bytes);
+    await owner.db.transaction((tx) async {
+      await checkListeningQuestion(tx, question);
+      await tx.delete('study_audio', where: 'item=?', whereArgs: [question]);
+      final batch = tx.batch();
+      for (var start = 0; start < bytes.length; start += _audioChunkSize) {
+        batch.insert('study_audio', {
+          'item': question,
+          'part': start ~/ _audioChunkSize,
+          'wav': Uint8List.sublistView(
+            bytes,
+            start,
+            min(start + _audioChunkSize, bytes.length),
+          ),
+        });
+      }
+      await batch.commit(noResult: true);
+    });
+    return clip;
+  }
+
+  static Future<void> checkListeningQuestion(
+    DatabaseExecutor db,
+    int id,
+  ) async {
+    if ((await db.query(
+      'study_item',
+      columns: ['id'],
+      where: "id=? AND kind='listening'",
+      whereArgs: [id],
+      limit: 1,
+    )).isEmpty) {
+      throw const FormatException('听力题已不存在或题型不符。');
+    }
+  }
+
   Future<bool> answer(int id, String input) => owner.db.transaction((tx) async {
     final q = (await tx.query(
       'study_item',

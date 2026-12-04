@@ -6,11 +6,30 @@ const { chromium } = require('playwright');
 const url = new URL(process.env.LUNA_WEB_SMOKE_URL || 'http://127.0.0.1:7357/');
 const screenshotDir = resolve(process.env.LUNA_WEB_SMOKE_SHOTS || '.local');
 
+function listeningWav() {
+  const sampleRate = 8000;
+  const bytes = Buffer.alloc(44 + sampleRate * 2 * 5);
+  bytes.write('RIFF', 0);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(sampleRate, 24);
+  bytes.writeUInt32LE(sampleRate * 2, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write('data', 36);
+  bytes.writeUInt32LE(bytes.length - 44, 40);
+  return bytes;
+}
+
 async function smoke(browser, width) {
   const page = await browser.newPage({
     viewport: { width, height: 844 },
     serviceWorkers: 'block',
   });
+  page.setDefaultTimeout(60_000);
   const external = [];
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
@@ -19,6 +38,14 @@ async function smoke(browser, width) {
     if (target.origin === url.origin) return route.continue();
     external.push(target.origin);
     return route.abort();
+  });
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    window.listeningStarts = [];
+    HTMLMediaElement.prototype.play = function () {
+      window.listeningStarts.push(this);
+      return play.call(this);
+    };
   });
 
   try {
@@ -42,9 +69,44 @@ async function smoke(browser, width) {
         buffer: Buffer.from(JSON.stringify([
           { kind: 'mock', prompt: '第一問', answer: '一' },
           { kind: 'mock', prompt: '第二問', answer: '二' },
+          { kind: 'listening', prompt: '何時ですか。', answer: '一時' },
         ])),
       });
-      await page.getByText('新增 2 道题。', { exact: true }).waitFor();
+      await page.getByText('新增 3 道题。', { exact: true }).waitFor();
+      const listening = page.getByRole('alertdialog');
+      const listeningEntry = page.getByRole('button', { name: '听力练习' });
+      const selectWav = async (buffer) => {
+        const [audioPicker] = await Promise.all([
+          page.waitForEvent('filechooser'),
+          listening.getByRole('button', { name: '导入 WAV' }).click(),
+        ]);
+        await audioPicker.setFiles({ name: 'local.wav', mimeType: 'audio/wav', buffer });
+      };
+      await listeningEntry.click();
+      await listening.getByText(/尚未添加本地音频/).waitFor();
+      for (const control of await listening.getByRole('button', { name: '播放' }).all()) {
+        assert.equal(await control.isDisabled(), true);
+      }
+      await selectWav(listeningWav());
+      await listening.getByText('本地音频已就绪。', { exact: true }).waitFor();
+      await selectWav(Buffer.from('invalid wave'));
+      await listening.getByText(/请选择完整的 16 位 PCM WAV/).waitFor();
+      assert.equal(await page.evaluate(() => window.listeningStarts.length), 0);
+      await listening.getByRole('button', { name: '播放' }).click();
+      await page.waitForFunction(() => {
+        const audio = window.listeningStarts.at(-1);
+        return audio && audio.src.startsWith('blob:') && !audio.paused && audio.currentTime > 0;
+      });
+      await listening.getByRole('button', { name: '取消' }).click();
+      await listening.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => window.listeningStarts.at(-1).paused);
+      await listeningEntry.click();
+      await listening.getByText('本地音频已就绪。', { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.listeningStarts.length), 1);
+      await listening.getByRole('textbox', { name: /答案/ }).click();
+      await page.keyboard.insertText('一時');
+      await listening.getByRole('button', { name: '提交答案' }).click();
+      await page.getByText('答对了。', { exact: true }).waitFor();
       await page.getByText('N1 模拟练习', { exact: true }).click({ force: true });
       await page.getByRole('textbox', { name: /第 1 题答案/ }).click();
       await page.keyboard.insertText('一');
@@ -156,7 +218,7 @@ async function smoke(browser, width) {
       await dialog.getByRole('textbox').click();
       await page.keyboard.insertText(password);
       await dialog.getByRole('button', { name: '确定' }).click();
-      await page.getByText(/跳过重复 2 项/).waitFor();
+      await page.getByText(/跳过重复 3 项/).waitFor();
     }
 
     if (width < 780) {
@@ -170,7 +232,7 @@ async function smoke(browser, width) {
     await page.getByText('电量 78%', { exact: true }).waitFor();
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
-    const extra = width >= 780 ? ', N1 scoring, usage charts, AI review preview, bedtime schedule, character card import and encrypted learning exchange' : '';
+    const extra = width >= 780 ? ', N1 listening playback and scoring, usage charts, AI review preview, bedtime schedule, character card import and encrypted learning exchange' : '';
     console.log(`PASS ${width}px: local home, task list, backup controls, simulated BLE${extra} without external requests`);
   } catch (error) {
     console.error((await page.locator('body').ariaSnapshot()).slice(0, 5000));

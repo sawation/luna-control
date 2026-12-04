@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <mmsystem.h>
+
 #include <exception>
 #include <optional>
 
@@ -14,7 +16,17 @@
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  StopListening();
+}
+
+void FlutterWindow::StopListening() {
+  if (listening_wav_.empty()) {
+    return;
+  }
+  PlaySoundW(nullptr, nullptr, 0);
+  listening_wav_.clear();
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -33,6 +45,39 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  listening_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "luna/listening_audio",
+          &flutter::StandardMethodCodec::GetInstance());
+  listening_channel_->SetMethodCallHandler(
+      [this](const auto& method, auto result) {
+        if (method.method_name() == "stop") {
+          StopListening();
+          result->Success();
+          return;
+        }
+        if (method.method_name() != "play") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* bytes = method.arguments() == nullptr
+                                ? nullptr
+                                : std::get_if<std::vector<uint8_t>>(method.arguments());
+        if (bytes == nullptr || bytes->size() < 44 || bytes->size() > 8 * 1024 * 1024) {
+          result->Error("audio", "Invalid listening audio");
+          return;
+        }
+        StopListening();
+        // Keep the WAV buffer alive for asynchronous in-memory playback.
+        listening_wav_ = *bytes;
+        if (!PlaySoundW(reinterpret_cast<LPCWSTR>(listening_wav_.data()),
+                        nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT)) {
+          StopListening();
+          result->Error("audio", "Unable to play listening audio");
+          return;
+        }
+        result->Success();
+      });
   privacy_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "luna/privacy",
@@ -193,6 +238,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  StopListening();
+  listening_channel_.reset();
   bedtime_prompt_.Hide();
   bedtime_channel_.reset();
   tray_.Clear();
@@ -211,6 +258,9 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_ACTIVATEAPP && !wparam) {
+    StopListening();
+  }
   if (message == WM_TIMECHANGE || message == WM_POWERBROADCAST) {
     bedtime_prompt_.Hide();
   }

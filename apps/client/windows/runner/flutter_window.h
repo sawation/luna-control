@@ -6,7 +6,9 @@
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "bedtime_prompt.h"
 #include "notification_tray.h"
@@ -27,6 +29,8 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void StopListening();
+
   // The project to run.
   flutter::DartProject project_;
 
@@ -35,6 +39,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       privacy_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> reminder_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> listening_channel_;
+  std::vector<uint8_t> listening_wav_;
   NotificationTray tray_;
   bool tray_shows_reminder_ = false;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> vault_sources_channel_;

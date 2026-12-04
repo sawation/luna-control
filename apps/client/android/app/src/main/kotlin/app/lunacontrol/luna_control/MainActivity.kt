@@ -13,13 +13,20 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val usageWorker = Executors.newSingleThreadExecutor()
     private val vaultSources by lazy { VaultSources(this) }
+    private val listeningAudio = ListeningAudio()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
     }
 
+    override fun onPause() {
+        listeningAudio.stop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        listeningAudio.stop()
         vaultSources.close()
         usageWorker.shutdown()
         super.onDestroy()
@@ -44,6 +51,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/listening_audio")
+            .setMethodCallHandler { call, result -> listeningAudio.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/vault_sources")
             .setMethodCallHandler { call, result -> vaultSources.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "luna/privacy")

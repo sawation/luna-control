@@ -13,6 +13,8 @@ import 'package:luna_control/v4/usage/store.dart';
 import 'package:luna_control/v4/vault/vault_crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'listening_fixture.dart';
+
 void main() {
   sqfliteFfiInit();
 
@@ -56,6 +58,15 @@ void main() {
     final usage = UsageStore(source);
     await usage.initialize();
     await usage.setEnabled(true, DateTime.now());
+    final tasks = TaskStore(source);
+    await tasks.initialize();
+    final study = StudyStore(tasks);
+    await study.importJson(
+      '[{"kind":"listening","prompt":"何時ですか。","answer":"一時"}]',
+    );
+    final question = (await study.nextListening())!['id'] as int;
+    final wav = listeningWav(frames: 1100000);
+    await study.attachListeningAudio(question, wav);
     final archive = LegacyArchive(source);
     await archive.importJson('''
       {"tasks":[],"messages":[],"ai_personas":[],
@@ -75,7 +86,9 @@ void main() {
       utf8.decode(await openBackup(encrypted, password, header: header)),
     ) as Map<String, dynamic>;
     final olderTables = Map<String, dynamic>.from(document['tables'] as Map)
-      ..removeWhere((name, _) => name.startsWith('rp_'));
+      ..removeWhere(
+        (name, _) => name.startsWith('rp_') || name == 'study_audio',
+      );
     final olderBackup = await sealBackup(
       utf8.encode(jsonEncode({...document, 'tables': olderTables})),
       password,
@@ -83,6 +96,10 @@ void main() {
     );
     await LocalBackup(olderTarget).restore(olderBackup, password);
     expect((await RoleplayStore(olderTarget).preferences()).enabled, isFalse);
+    expect(
+      await StudyStore(TaskStore(olderTarget)).listeningAudio(question),
+      isNull,
+    );
     document['tables']['study_attempt'] = [
       {'id': 1, 'unsupported_column': 'reject and roll back'},
     ];
@@ -102,6 +119,10 @@ void main() {
     expect(memories.single['body'], '通过日语 N1');
     expect((await UsageStore(target).settings())['enabled'], 0);
     expect((await TaskStore(target).metrics())['points'], 17);
+    expect(
+      (await StudyStore(TaskStore(target)).listeningAudio(question))!.bytes,
+      wav,
+    );
     expect((await LegacyImporter(target).import(legacyId)).pointEntries, 0);
     expect(
       await ChatStore(target).setting(PlatformReminders.optInSetting, 'off'),
@@ -130,5 +151,5 @@ void main() {
       throwsStateError,
     );
     expect(await ChatStore(target).memories(), hasLength(1));
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

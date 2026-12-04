@@ -64,4 +64,10 @@ const taskSchema = [
     id INTEGER PRIMARY KEY, item INTEGER NOT NULL REFERENCES study_item(id),
     correct INTEGER NOT NULL, created INTEGER NOT NULL, response TEXT NOT NULL
   )''',
+  '''CREATE TABLE IF NOT EXISTS study_audio (
+    item INTEGER NOT NULL REFERENCES study_item(id) ON DELETE CASCADE,
+    part INTEGER NOT NULL CHECK(part BETWEEN 0 AND 127),
+    wav BLOB NOT NULL CHECK(length(wav) BETWEEN 1 AND 65536),
+    PRIMARY KEY(item,part)
+  )''',
 ];

@@ -4,7 +4,7 @@
 | --- | --- |
 | 第一阶段后端兼容 | `.venv/bin/python -m pytest -q backend/tests`，5 项通过。 |
 | Flutter 静态分析 | Flutter 3.50.1 / Dart 3.14，`flutter analyze --no-pub` 无问题。 |
-| Flutter 自动化 | `flutter test --no-pub` 27 项通过。覆盖本地启动、聊天和人格、计时和任务奖励、应用配额账本、图库和普通加密备份、SIWC 协议及模拟 BLE。本轮另验证旧审核和积分的重复迁移、图库删除候选、Windows 额度提醒与手动解除模拟、N1 模拟练习的事务评分和跨日统计、时间审批资料范围和模拟分片回复的防重复校验。 |
+| Flutter 自动化 | `flutter test --no-pub` 28 项通过。覆盖本地启动、聊天和人格、计时和任务奖励、应用配额账本、图库和普通加密备份、SIWC 协议及模拟 BLE。本轮另验证旧审核和积分的重复迁移、图库删除候选、Windows 额度提醒与手动解除模拟、N1 模拟练习的事务评分和跨日统计、时间审批资料范围和模拟分片回复的防重复校验、本地日结遵从自定义重置时间并在重启后去重。 |
 | 浏览器端到端 | `flutter build web --no-pub --no-web-resources-cdn` 成功。Chromium 禁止所有外部请求后，在 390 / 1280 像素分别打开本地首页、查看任务与备份入口并接入模拟设备，显示 78% 电量。桌面尺寸完成 N1 题库导入、提交和订正，创建时间池并查看用量图，提交额外时间申请，打开手动 AI 审批预览后取消，奖励仍为 0。 |
 | Android 前台事件算法 | 用 JDK 21 和 `scripts/test-android-timeline.sh` 运行 Java 构造事件，通过锁屏、屏幕关闭、后台事件、暂停和关机验证。UsageStatsManager 的实体设备验证待做。 |
 | Android 原生组件编译 | 项目 Kotlin 源码使用 Android SDK 36 和 Flutter 3.50.1 Android embedding 通过编译，资源通过 `aapt2 compile`。NDK r28b 另行构建 JNI 依赖并确认产物为 Android ARM64 ELF。 |

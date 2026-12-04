@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luna_control/v4/chat/store.dart';
+import 'package:luna_control/v4/day_summary.dart';
 import 'package:luna_control/v4/tasks/store.dart';
 import 'package:luna_control/v4/usage/rewards.dart' show applyAdjustment;
 import 'package:luna_control/v4/usage/store.dart';
@@ -23,6 +24,34 @@ void main() {
   });
 
   tearDown(() => db.close());
+
+  test('local recap waits for the configured day boundary and survives restart once', () async {
+    await usage.configure(
+      reset: 240,
+      rewardCap: 60,
+      deductCap: 20,
+      exempt: false,
+    );
+    await usage.savePool('fun', '影音', 60, 0);
+    await usage.setEnabled(true, now);
+    await usage.manage('player', '播放器', 'fun', now);
+    final from = now.millisecondsSinceEpoch;
+    now = now.add(const Duration(minutes: 5));
+    final to = now.millisecondsSinceEpoch;
+    await usage.ingest(from, to, [
+      {'id': 'player', 'start': from, 'end': to},
+    ]);
+    final summary = DaySummary(db);
+    await summary.deliver(now);
+    final chat = ChatStore(db);
+    expect(await chat.messages(eventThread), isEmpty);
+    now = DateTime(2026, 12, 4, 4);
+    await summary.deliver(now);
+    await DaySummary(db).deliver(now);
+    final message = (await chat.messages(eventThread)).single;
+    expect(message['body'], contains('2026-12-03 每日总结'));
+    expect(message['body'], contains('已记录的娱乐使用 · 5 分钟'));
+  });
 
   test(
     'AI time-review preview is bounded to one request and reply applies once',

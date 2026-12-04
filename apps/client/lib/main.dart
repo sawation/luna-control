@@ -12,6 +12,7 @@ import 'v4/archive_page.dart';
 import 'v4/chat/pages.dart';
 import 'v4/chat/platform_reminders.dart';
 import 'v4/chat/store.dart';
+import 'v4/day_summary.dart';
 import 'v4/local_database.dart';
 import 'v4/tasks/pages.dart';
 import 'v4/tasks/store.dart';
@@ -105,6 +106,7 @@ class LocalWorkspace extends StatefulWidget {
 class _LocalWorkspaceState extends State<LocalWorkspace> {
   Timer? reminderClock;
   WindowsUsageMonitor? windowsUsage;
+  late final summary = DaySummary(widget.db);
 
   @override
   void initState() {
@@ -128,12 +130,18 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
   }
 
   Future<void> deliverReminder(PlatformReminders reminders) async {
+    final now = DateTime.now();
     try {
-      await reminders.deliverInApp(DateTime.now());
+      await reminders.deliverInApp(now);
     } on PlatformException {
       // The in-app reminder has already been recorded.
     } on MissingPluginException {
       // A platform without the notification bridge still has in-app reminders.
+    }
+    try {
+      if (mounted) await summary.deliver(now);
+    } on DatabaseException {
+      // The next reminder tick can retry a failed local report.
     }
   }
 

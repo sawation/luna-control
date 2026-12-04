@@ -654,9 +654,13 @@ class PlanStore {
   });
 }
 
+typedef StudyResponse = ({int id, String text});
+typedef StudyCorrection = ({String prompt, String answer, String note});
+
 class StudyStore {
   final TaskStore owner;
   StudyStore(this.owner);
+  static const mockLength = 20;
   Future<int> importJson(String source) async {
     if (source.length > 2 * 1024 * 1024) {
       throw const FormatException('资料文件超过 2 MB');
@@ -707,9 +711,81 @@ class StudyStore {
       whereArgs: [id],
     )).single;
     final response = limited(input, 4000, '答案');
+    return _recordAnswer(tx, q, response, owner.clock());
+  });
+
+  Future<List<LocalRow>> mockQuestions() => owner.db.query(
+    'study_item',
+    columns: ['id', 'prompt'],
+    where: "kind='mock'",
+    orderBy: 'next_ms,id',
+    limit: mockLength,
+  );
+
+  Future<List<StudyCorrection>> gradeMock(List<StudyResponse> responses) async {
+    final ids = responses.map((item) => item.id).toSet();
+    if (ids.isEmpty ||
+        ids.length != responses.length ||
+        ids.length > mockLength) {
+      throw const FormatException('模拟测试题目无效。');
+    }
+    return owner.db.transaction((tx) async {
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final questions = await tx.query(
+        'study_item',
+        where: "kind='mock' AND id IN ($placeholders)",
+        whereArgs: ids.toList(),
+      );
+      if (questions.length != ids.length) {
+        throw const FormatException('题库已变化，请重新开始模拟测试。');
+      }
+      final byId = {for (final item in questions) item['id']: item};
+      final corrections = <StudyCorrection>[];
+      final now = owner.clock();
+      for (final response in responses) {
+        final text = limited(response.text, 4000, '答案', required: false);
+        final question = byId[response.id]!;
+        if (!await _recordAnswer(tx, question, text, now)) {
+          corrections.add((
+            prompt: question['prompt'] as String,
+            answer: question['answer'] as String,
+            note: question['note'] as String,
+          ));
+        }
+      }
+      return corrections;
+    });
+  }
+
+  Future<List<LocalRow>> summary() {
+    final now = owner.clock().toLocal();
+    final today = DateTime(now.year, now.month, now.day);
+    final since = DateTime(now.year, now.month, now.day - 6);
+    return owner.db.rawQuery(
+      '''
+      SELECT q.kind, COUNT(*) AS total, SUM(a.correct) AS correct,
+        SUM(CASE WHEN a.created >= ? THEN 1 ELSE 0 END) AS today_total,
+        SUM(CASE WHEN a.created >= ? THEN a.correct ELSE 0 END) AS today_correct
+      FROM study_attempt a JOIN study_item q ON q.id=a.item
+      WHERE a.created BETWEEN ? AND ? GROUP BY q.kind ORDER BY q.kind
+    ''',
+      [
+        today.millisecondsSinceEpoch,
+        today.millisecondsSinceEpoch,
+        since.millisecondsSinceEpoch,
+        now.millisecondsSinceEpoch,
+      ],
+    );
+  }
+
+  Future<bool> _recordAnswer(
+    Transaction tx,
+    LocalRow q,
+    String response,
+    DateTime now,
+  ) async {
     final correct = response == (q['answer'] as String).trim();
     final streak = correct ? (q['streak'] as int) + 1 : 0;
-    final now = owner.clock();
     const intervals = [1, 3, 7, 14, 30];
     final due = now.add(
       correct
@@ -717,7 +793,7 @@ class StudyStore {
           : const Duration(minutes: 10),
     );
     await tx.insert('study_attempt', {
-      'item': id,
+      'item': q['id'],
       'correct': correct ? 1 : 0,
       'created': now.millisecondsSinceEpoch,
       'response': response,
@@ -730,8 +806,8 @@ class StudyStore {
         'next_ms': due.millisecondsSinceEpoch,
       },
       where: 'id=?',
-      whereArgs: [id],
+      whereArgs: [q['id']],
     );
     return correct;
-  });
+  }
 }

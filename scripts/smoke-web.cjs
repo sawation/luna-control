@@ -31,6 +31,27 @@ async function smoke(browser, width) {
 
     await page.getByText('计划与任务', { exact: true }).click({ force: true });
     await page.getByRole('group', { name: /N1 每日单词/ }).waitFor();
+    if (width >= 780) {
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.getByText('导入题库 JSON', { exact: true }).click({ force: true }),
+      ]);
+      await chooser.setFiles({
+        name: 'n1-smoke.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify([
+          { kind: 'mock', prompt: '第一問', answer: '一' },
+          { kind: 'mock', prompt: '第二問', answer: '二' },
+        ])),
+      });
+      await page.getByText('新增 2 道题。', { exact: true }).waitFor();
+      await page.getByText('N1 模拟练习', { exact: true }).click({ force: true });
+      await page.getByRole('textbox', { name: /第 1 题答案/ }).fill('一');
+      await page.getByText('提交并评分', { exact: true }).click({ force: true });
+      await page.getByText('参考答案：二', { exact: false }).waitFor();
+      await page.getByText('关闭', { exact: true }).click({ force: true });
+      await page.getByText('今日答对 1 / 2', { exact: false }).waitFor();
+    }
     await page.getByRole('tab', { name: '首页' }).click({ force: true });
     await page.getByText('管理本地数据').click({ force: true });
     await page.getByText('导入旧版 JSON').waitFor();
@@ -47,7 +68,8 @@ async function smoke(browser, width) {
     await page.getByText('电量 78%', { exact: true }).waitFor();
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
-    console.log(`PASS ${width}px: local home, task list, backup controls, and simulated BLE without external requests`);
+    const extra = width >= 780 ? ', imported N1 mock, score and corrections' : '';
+    console.log(`PASS ${width}px: local home, task list, backup controls, simulated BLE${extra} without external requests`);
   } finally {
     await page.close();
   }

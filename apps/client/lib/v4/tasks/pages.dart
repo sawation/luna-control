@@ -218,6 +218,84 @@ class _TasksPageState extends State<TasksPage> {
     }
   }
 
+  Future<void> takeMock() async {
+    final questions = await study.mockQuestions();
+    if (!mounted) return;
+    if (questions.isEmpty) {
+      setState(() => status = '请先导入类别为 mock 的模拟题。');
+      return;
+    }
+    final responses = List.filled(questions.length, '');
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('N1 模拟练习 · ${questions.length} 题'),
+        content: SizedBox(
+          width: 540,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (index, question) in questions.indexed) ...[
+                const SizedBox(height: 12),
+                Text('${index + 1}. ${question['prompt']}'),
+                TextField(
+                  decoration: InputDecoration(labelText: '第 ${index + 1} 题答案'),
+                  maxLength: 4000,
+                  maxLines: 3,
+                  onChanged: (value) => responses[index] = value,
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('提交并评分'),
+          ),
+        ],
+      ),
+    );
+    if (submitted != true || !mounted) return;
+    final corrections = await study.gradeMock([
+      for (final (index, question) in questions.indexed)
+        (id: question['id'] as int, text: responses[index]),
+    ]);
+    if (!mounted) return;
+    final result =
+        '答对 ${questions.length - corrections.length} / ${questions.length} 题';
+    setState(() => status = result);
+    if (corrections.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(result),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final item in corrections)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text('${item.prompt}\n参考答案：${item.answer}\n${item.note}'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> startPlan() async {
     final name = await askText(context, '虚拟计划名称', limit: 200);
     if (name == null || !mounted) return;
@@ -259,6 +337,7 @@ class _TasksPageState extends State<TasksPage> {
           widget.db.query('task_plan_suggestion', where: "state='pending'"),
           tasks.legacyReviews(),
           tasks.legacyPoints(),
+          study.summary(),
         ]),
         builder: (context, state) {
           final rows = state.data;
@@ -329,8 +408,20 @@ class _TasksPageState extends State<TasksPage> {
                               : () => perform(() => practice(true)),
                           child: const Text('练习错题'),
                         ),
+                        OutlinedButton(
+                          onPressed: busy ? null : () => perform(takeMock),
+                          child: const Text('N1 模拟练习'),
+                        ),
                       ],
                     ),
+                    for (final result in rows[7])
+                      ListTile(
+                        title: Text(studyKinds[result['kind']] ?? ''),
+                        subtitle: Text(
+                          '今日答对 ${result['today_correct']} / ${result['today_total']} · '
+                          '近七日答对 ${result['correct']} / ${result['total']}',
+                        ),
+                      ),
                   ],
                 ),
               ),

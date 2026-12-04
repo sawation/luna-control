@@ -24,6 +24,46 @@ void main() {
   tearDown(() => db.close());
 
   test(
+    'N1 mock grades a complete submission locally and rolls back bad input',
+    () async {
+      final study = StudyStore(tasks);
+      await study.importJson('''
+      [{"kind":"mock","prompt":"試験一","answer":"一"},
+       {"kind":"mock","prompt":"試験二","answer":"二","note":"第二問"},
+       {"kind":"vocabulary","prompt":"独学","answer":"どくがく"}]
+    ''');
+      final questions = await study.mockQuestions();
+      expect(questions.map((question) => question['prompt']), ['試験一', '試験二']);
+      expect(
+        questions.every((question) => !question.containsKey('answer')),
+        isTrue,
+      );
+      final first = questions.first['id'] as int;
+      final second = questions.last['id'] as int;
+      await expectLater(
+        study.gradeMock([
+          (id: first, text: '一'),
+          (id: second, text: 'x' * 4001),
+        ]),
+        throwsFormatException,
+      );
+      expect(await study.summary(), isEmpty);
+      expect(
+        await study.gradeMock([(id: first, text: '一'), (id: second, text: '')]),
+        [(prompt: '試験二', answer: '二', note: '第二問')],
+      );
+      final result = (await study.summary()).single;
+      expect(result['today_correct'], 1);
+      expect(result['today_total'], 2);
+      expect((await study.queue(mistakes: true)).single['id'], second);
+      now = now.add(const Duration(minutes: 5));
+      final daily = (await study.summary()).single;
+      expect(daily['today_total'], 0);
+      expect(daily['total'], 2);
+    },
+  );
+
+  test(
     'task proof is consumed once and grants points and minutes transactionally',
     () async {
       await usage.savePool('fun', '娱乐', 40, 5);

@@ -32,14 +32,15 @@
     "Selected Android game limits with manual override and Windows tray limit notices",
     "Portable backups preserve reminder settings without carrying OS notification permission",
     "Reproducible Android ARM64 build and native component compilation checks",
-    "Migrate V1 review notes and signed point entries without replaying rewards; encrypted restore retains deduplication"
+    "Migrate V1 review notes and signed point entries without replaying rewards; encrypted restore retains deduplication",
+    "Imported N1 mock practice, atomic local scoring, corrections, and daily/weekly accuracy"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
     "Confirm xAI authorization for Luna Control and implement Grok when approved",
     "Verify on-device Android limits, phone permissions, system notices, source removal and Windows usage notices",
     "Complete Windows enforcement and scheduled delivery when the process is closed",
-    "Migrate old media; finish N1 workflows, AI summaries and device sync",
+    "Migrate old media; finish listening playback and formal mock exams, AI summaries and device sync",
     "Build Android APK and Windows EXE; run MIUI, physical BLE and display protection checks"
   ],
   "blockers": [
@@ -51,8 +52,8 @@
   "test_results": {
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
-    "flutter_test": "25 passed for native feature commit; focused portable-backup test passed after hardening",
-    "web_release": "native feature commit built; Chromium smoke passed 390 and 1280 px with outside requests blocked",
+    "flutter_test": "26 passed in full suite; static analysis clean",
+    "web_release": "build and 390/1280 Chromium smoke passed offline; desktop file picker imports and grades N1 practice",
     "android_timeline": "Java synthetic events passed with javac 21",
     "android_apk": "Gradle passed NDK extraction; dependency transform hit cloud disk limit; V4 artifact absent",
     "real_ai": "not run",
@@ -60,9 +61,9 @@
     "android_native": "Kotlin sources and aapt2 resources compiled; JNI Android ARM64 ELF built with NDK r28b",
     "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested"
   },
-  "last_commit": "d90c7be88e9c4185e792729b68790e5ed3f1042f",
-  "next_action": "Continue local N1 study workflows and audit existing native checks. Use docs/PLATFORM_TESTS.md and scripts/build-android-arm64.sh on a build host with sufficient space and Flutter Maven access.",
-  "updated_at": "2026-12-03T23:59:38+00:00",
+  "last_commit": "5b51b3526729fd9f9a3a7f484a0e3050255fe66d",
+  "next_action": "Continue native acceptance and old media migration when safe source files are available. Prepare additional listening and schedule-independent reminder workflows. Use docs/PLATFORM_TESTS.md on actual devices.",
+  "updated_at": "2026-12-04T00:04:52+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

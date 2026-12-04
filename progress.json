@@ -37,7 +37,8 @@
     "Android limit overlay shows app and pool names, base and adjusted budget, used and remaining time",
     "Opt-in AI time review preview and streamed structured proposal, with manual export and transactional safeguards",
     "Local daily and seven-day usage graphs with quota-day grouping and zero days included",
-    "Local daily recap for closed quota days with task counts, earned points, recorded usage and durable deduplication"
+    "Local daily recap for closed quota days with task counts, earned points, recorded usage and durable deduplication",
+    "Android build host diagnostics and identity/ABI verification; verified Windows portable bundle packaging on synthetic x64 and ARM64 fixtures"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -65,11 +66,12 @@
     "android_native": "Kotlin sources and aapt2 resources compiled; JNI Android ARM64 ELF built with NDK r28b",
     "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested",
     "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending",
-    "usage_graphs": "6 focused task/usage tests passed, including replay and the seven-day zero/inter-day samples; analysis clean"
+    "usage_graphs": "6 focused task/usage tests passed, including replay and the seven-day zero/inter-day samples; analysis clean",
+    "build_handoff": "Android --check-host verified JDK/components, 847 MiB free and official Flutter Maven 403; no repeated Gradle build. Windows PowerShell bundle ZIP/CRC/SHA-256 checked with synthetic fixtures; real Windows host pending"
   },
-  "last_commit": "8a7e721b76d4cc1666eba616aa19a3adaf05b215",
+  "last_commit": "993a49d507acf173cd329a1c0617ffab78ab45fe",
   "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
-  "updated_at": "2026-12-04T00:30:41+00:00",
+  "updated_at": "2026-12-04T00:38:29+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

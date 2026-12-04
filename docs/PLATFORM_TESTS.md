@@ -2,9 +2,9 @@
 
 ## 构建
 
-在 `apps/client` 下使用 Flutter 3.50.1 和 Dart 3.14。Android 准备 JDK 21、SDK Platform 35 和 36、Build Tools 36.0.0、CMake 3.22.1 和 NDK 28.2.13676358。从仓库根目录运行 `bash scripts/build-android-arm64.sh`，生成并校验 ARM64 调试包。安装测试使用包对应的签名，先在旧版导出已有数据。
+Android 使用 Flutter 3.50.1、Dart 3.14、JDK 21、SDK Platform 35 和 36、Build Tools 36.0.0、CMake 3.22.1 及 NDK 28.2.13676358。从仓库根目录运行 `bash scripts/build-android-arm64.sh --check-host` 检查工具链、磁盘与官方 Flutter Maven。需要将构建放到空间较大的盘时，可在本次进程中设置 `GRADLE_USER_HOME` 和 `TMPDIR`。运行 `bash scripts/build-android-arm64.sh` 构建，脚本核验调试包签名、应用 ID 和 ARM64 ABI，并输出 SHA-256。安装前先在旧版导出已有数据。
 
-Windows 安装 Visual Studio C++ 桌面开发工作负载及 Windows SDK。从仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。分发时保留完整 Release 目录，包括 Flutter 和 SQLite 所需 DLL。
+Windows 安装 Flutter 3.50.1、Visual Studio C++ 桌面开发工作负载、Windows SDK 和 PowerShell 7。从仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。压缩包和 SHA-256 文件写入 `apps/client/build/deliverables`。完整解压后打开 `luna_control.exe`，保留同目录的 DLL 和 `data`。可以用 `-BundleDirectory` 重新打包已构建的完整 Release 目录。
 
 ## 小米 11 / MIUI 13
 

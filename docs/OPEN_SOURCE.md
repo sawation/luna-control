@@ -15,3 +15,27 @@
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) | 12-03 的 `037b3db`，MIT，Python/Node。Grok 设备码登录指南与授权逻辑。 | 可参考令牌刷新及速率错误的行为。第三方客户端身份不通用，且文档报告已登录的账号也可能遇到 403。 |
 
 采用现有 Flutter 底座及原生应用统计模块。上表候选源码目前没有移植到 Luna Control。现有 Phosphor 和 Noto 开源许可证在 `apps/client/assets` 中随包保存。
+
+## 作息限制参考
+
+以下检查覆盖源目录、构建文件及可验证许可证，未运行第三方 APK 或后台守护程序。Luna 继续使用现有 Android 无障碍与 Windows 采样通道，作息调度独立实现。
+
+| 项目 | 文件检查与取舍 |
+| --- | --- |
+| [AddictionBuster](https://github.com/corlite/AddictionBuster) | MIT，Gradle `minSdk 26`、`targetSdk 35`。有等待、确认、白名单与兼容性文档，适合参考用户交互和诊断边界。 |
+| [SelfLock](https://github.com/EtashTyagi/SelfLock/blob/master/app/build.gradle.kts) | MIT，实际 `minSdk 34`、`targetSdk 36`，无法覆盖 MIUI 13 的 Android 12。Compose、Room 和分层目录清楚。只参考日程模型。 |
+| [Detoxwall](https://github.com/IsmailAbdulkareem/Detoxwall) | Gradle `minSdk 26`、`targetSdk 36`，有离线时间控制和儿童模式。检查的根目录没有可验证的许可证。保留为功能概念参考。 |
+| [Appblock / RealLife Focus](https://github.com/Morgorth/Appblock) | MIT，Gradle `minSdk 26`、`targetSdk 34`。单体 Android 工程，展示作息和解除请求。Luna 的理由为选填，安全入口独立即时可用。 |
+| [monk](https://github.com/mdportnov/monk) | MIT OR Apache-2.0，Kotlin Android 建置声明 `minSdk 29`、`targetSdk 36`，Rust 工作区最低 1.82。跨平台分层可参考，进程守护与强制锁定策略与现有实现不匹配。 |
+| [ActivityWatch](https://github.com/ActivityWatch/activitywatch) | MPL-2.0。观察器与跟踪数据分离，参考前台、串流和空闲建模。其用量记录器无需作为限额执行依赖。 |
+
+## RP Engine 参考
+
+| 来源 | 实现和许可取舍 |
+| --- | --- |
+| [SillyTavern](https://github.com/SillyTavern/SillyTavern) 及 [Prompt Manager](https://docs.sillytavern.app/usage/prompts/prompt-manager/) | 主仓库 AGPL-3.0。参考分别管理角色卡片、示例、作者注记、历史和上下文位置的概念。Luna 本地实现角色样式拼装，保留现有 Provider 权限预览。 |
+| [sillytavern-skills](https://github.com/inkandale/sillytavern-skills) | 核对主分支根目录未发现清晰许可。参考可编辑分模块配置的概念，内置文字来自用户提供的 Natural Dialogue Skill。 |
+| [Ali:Chat](https://rentry.co/alichat) | 公开入口有内容提示，原文和许可没有通过当前访问验证。人物示例按风格参考处理，独立编写中文测试集。 |
+| [character-card](https://github.com/roleplay-studio/character-card) 及 [V3 规范](https://github.com/kwaroran/character-card-spec-v3) | 两者为 MIT。前者是 Python ≥3.13 库并包含格式测试。Luna 使用 Dart 按已验证字段独立实现，限制 JSON、PNG 字节和嵌套深度。 |
+
+未引入这些项目的代码、提示词文本或素材。

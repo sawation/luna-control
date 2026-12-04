@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common/sqlite_api.dart';
@@ -6,6 +7,14 @@ import 'package:sqflite_common/sqlite_api.dart';
 import 'chat/store.dart';
 import 'local_database.dart';
 import 'tasks/schema.dart';
+import 'vault/vault_crypto.dart' show thumbnail;
+
+typedef LegacyChatImage = ({
+  String id,
+  String caption,
+  String role,
+  DateTime date,
+});
 
 typedef MigrationCount = ({
   int messages,
@@ -30,6 +39,91 @@ class LegacyImporter {
     )
   ''');
 
+  Future<List<LegacyChatImage>> chatImages(String archiveId) async {
+    final raw = await LegacyArchive(db).read(archiveId);
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final visible = {
+      for (final entry in _rows(data, 'messages'))
+        if (entry['id'] is String && entry['retracted'] != true)
+          entry['id']: entry,
+    };
+    final photos = <String, LegacyChatImage>{};
+    for (final entry in _rows(data, 'images')) {
+      final id = entry['id'];
+      final message = visible[entry['message_id']];
+      if (id is! String ||
+          id.isEmpty ||
+          id.length > 160 ||
+          id != id.trim() ||
+          message == null) {
+        continue;
+      }
+      photos[id] = (
+        id: id,
+        caption: _text(message['body'], 32000),
+        role: _role(message['sender']),
+        date: _date(message['created_at']),
+      );
+    }
+    await prepare(db);
+    final imported = await db.query(
+      'legacy_migrations',
+      columns: ['original_id'],
+      where: 'kind=?',
+      whereArgs: ['chat-image'],
+    );
+    for (final entry in imported) {
+      photos.remove(entry['original_id']);
+    }
+    return photos.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  /// An owner matches a locally selected original to archived metadata.
+  /// The archive carries no media URL or original image digest.
+  Future<int> importChatImage(
+    String archiveId,
+    String imageId,
+    Uint8List bytes,
+  ) async {
+    final photo = (await chatImages(archiveId))
+        .where((row) => row.id == imageId)
+        .firstOrNull;
+    if (photo == null) throw const FormatException('该旧版聊天图片不可导入或已经导入。');
+    validateChatImage(bytes);
+    // Decode a small preview to reject truncated data and oversized dimensions.
+    await thumbnail(bytes);
+    final chat = ChatStore(db);
+    await chat.initialize();
+    return db.transaction((tx) async {
+      if (!await _claim(tx, 'chat-image', {'id': imageId})) {
+        throw const FormatException('该旧版聊天图片已经导入。');
+      }
+      final reference = 'legacy-media:$archiveId';
+      final prior = await tx.query(
+        'v4_chat_messages',
+        columns: ['thread'],
+        where: 'reference=? AND kind=?',
+        whereArgs: [reference, 'image'],
+        limit: 1,
+      );
+      final thread =
+          prior.firstOrNull?['thread'] as int? ??
+          await tx.insert('v4_chat_threads', {'title': '第一阶段图片'});
+      final message = await tx.insert('v4_chat_messages', {
+        'thread': thread,
+        'role': photo.role,
+        'kind': 'image',
+        'body': photo.caption,
+        'state': 'saved',
+        'created': photo.date.millisecondsSinceEpoch,
+        'provider': 'manual',
+        'reference': reference,
+      });
+      await tx.insert('v4_chat_images', {'message': message, 'image': bytes});
+      return message;
+    });
+  }
+
   Future<MigrationCount> import(String archiveId) async {
     final raw = await LegacyArchive(db).read(archiveId);
     final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -53,11 +147,7 @@ class LegacyImporter {
         thread ??= await tx.insert('v4_chat_threads', {'title': '第一阶段对话'});
         await tx.insert('v4_chat_messages', {
           'thread': thread,
-          'role': switch (entry['sender']) {
-            'user' => 'user',
-            'operator' || 'assistant' => 'assistant',
-            _ => 'system',
-          },
+          'role': _role(entry['sender']),
           'kind': 'text',
           'body': body,
           'state': 'saved',
@@ -184,6 +274,12 @@ class LegacyImporter {
       );
     });
   }
+
+  String _role(Object? sender) => switch (sender) {
+    'user' => 'user',
+    'operator' || 'assistant' => 'assistant',
+    _ => 'system',
+  };
 
   List<Map<String, dynamic>> _rows(Map<String, dynamic> input, String key) =>
       (input[key] as List? ?? []).cast<Map<String, dynamic>>();

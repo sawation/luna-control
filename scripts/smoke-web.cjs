@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { mkdir } = require('node:fs/promises');
+const { mkdir, readFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const { chromium } = require('playwright');
 
@@ -90,6 +90,33 @@ async function smoke(browser, width) {
     await page.getByText('管理本地数据').click({ force: true });
     await page.getByText('导入旧版 JSON').waitFor();
     await page.getByText('保存加密备份', { exact: true }).waitFor();
+    if (width >= 780) {
+      const password = 'offline learning exchange fixture';
+      const dialog = page.getByRole('alertdialog');
+      await page.getByRole('button', { name: '导出学习交换包' }).click();
+      await dialog.getByRole('textbox').click();
+      await page.keyboard.insertText(password);
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: '确定' }).click(),
+      ]);
+      const contents = await readFile(await download.path());
+      await download.delete();
+      assert.equal(contents.subarray(0, 16).toString(), 'LUNA-EXCHANGE-1\n');
+      const [picker] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.getByRole('button', { name: '合并学习交换包' }).click(),
+      ]);
+      await picker.setFiles({
+        name: 'luna-learning.lunasync',
+        mimeType: 'application/octet-stream',
+        buffer: contents,
+      });
+      await dialog.getByRole('textbox').click();
+      await page.keyboard.insertText(password);
+      await dialog.getByRole('button', { name: '确定' }).click();
+      await page.getByText(/跳过重复 2 项/).waitFor();
+    }
 
     if (width < 780) {
       await page.getByRole('tab', { name: '更多' }).click({ force: true });
@@ -102,7 +129,7 @@ async function smoke(browser, width) {
     await page.getByText('电量 78%', { exact: true }).waitFor();
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
-    const extra = width >= 780 ? ', N1 import and scoring, usage charts and manual AI time-review preview' : '';
+    const extra = width >= 780 ? ', N1 scoring, usage charts, manual AI time-review preview and encrypted learning exchange' : '';
     console.log(`PASS ${width}px: local home, task list, backup controls, simulated BLE${extra} without external requests`);
   } finally {
     await page.close();

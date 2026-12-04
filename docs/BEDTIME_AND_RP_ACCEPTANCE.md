@@ -10,7 +10,7 @@
 - [ ] 提供始终独立、24 小时可用的立即安全退出。通信、紧急呼叫、闹钟、必要应用、系统设置和安全功能保持可用。用户可关闭功能及卸载。应用不修改系统密码，也无实体锁控制路径。
 - [ ] 按现有 Provider 授权、显式资料选择和发送预览提前生成晚安话。输入可选人格、学习和运动、任务、用量、授权聊天、次日计划。离线、未授权、失败或额度耗尽时使用本地缓存或模板。调度、计时和限制完全使用本地逻辑。
 - [ ] 普通解除支持 10 分钟默认、可调整的冷静期。默认从主动申请起算，可选从限制开始起算。等待时显示剩余、预计时间和模板或缓存劝导。允许取消，时间到须由用户再次主动确认。作息正常结束立即清除申请；重启保持已有计时。记录申请、解除次数及自愿填写原因，可选纳入日结。
-- [ ] 审查 AddictionBuster、SelfLock、Detoxwall、Appblock、monk、ActivityWatch 的实际文件、可验证授权、最低 OS/API、功能和可维护性。特别复查 SelfLock 的 Android 14 依赖，任何移植均保留上述退出权利。
+- [x] 审查 AddictionBuster、SelfLock、Detoxwall、Appblock、monk、ActivityWatch 的实际文件、可验证授权、最低 OS/API、功能和可维护性。特别复查 SelfLock 的 Android 14 依赖，任何移植均保留上述退出权利。见 [开源评估](OPEN_SOURCE.md)。
 - [ ] 分开记录算法/设备替身与真机结果。覆盖工作日/周末/星期例外、跨午夜和时钟/时区、休息日、离线和 AI 失败、重启、Windows 睡眠恢复、被杀和权限丢失、MIUI、必要应用、独立退出、两类冷静期、取消/二次确认以及双重限制互不解除。
 
 ## 第三阶段 · 独立 RP Engine
@@ -21,4 +21,4 @@
 - [ ] ChatGPT 和 Grok 共用本地角色、记忆和风格库。支持按模型设置提示词和授权接口实际支持的采样参数，未知或不支持的参数禁用并说明。
 - [ ] 区分日常/玩笑、学习监督、深度讨论、专业咨询、晚安留言和沉浸 RP。默认现代中文口语，日常通常 1–4 句，深话题可展开，少套话、复述、无条件夸奖与强制问句。角色可有独立意见和连续但不施压的情绪。普通聊天保持即时通讯风格，沉浸 RP 由用户选择。
 - [ ] 每轮最多一次推理，情绪线索、示例匹配和预算规则由本地计算。固定中文对话集覆盖日常、分歧、监督、深聊、专业、晚安及沉浸 RP，对比开关状态。离线/模拟与受授权的实模型结果分别记录。
-- [ ] 核对 SillyTavern、其 Prompt Manager 官方说明、sillytavern-skills、Ali:Chat 和 character-card 的许可与实现。参考 Prompt Manager、Character Card、Example Dialogue、Author's Note、上下文组合和人格维持。仅在许可明确兼容时复用源代码、整段提示词或素材，记录取舍。
+- [x] 核对 SillyTavern、其 Prompt Manager 官方说明、sillytavern-skills、Ali:Chat 和 character-card 的许可与实现。参考 Prompt Manager、Character Card、Example Dialogue、Author's Note、上下文组合和人格维持。仅在许可明确兼容时复用源代码、整段提示词或素材，记录取舍。见 [开源评估](OPEN_SOURCE.md)。

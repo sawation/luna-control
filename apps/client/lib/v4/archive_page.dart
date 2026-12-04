@@ -118,6 +118,46 @@ class _ArchivePageState extends State<ArchivePage> {
     return name == null ? null : '存档已导出。';
   }
 
+  Future<String?> importLegacyPhoto(String archiveId) async {
+    final importer = LegacyImporter(widget.db);
+    final photos = await importer.chatImages(archiveId);
+    if (photos.isEmpty) return '存档中没有待导入的聊天图片。';
+    if (!mounted) return null;
+    final imageId = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('选择旧版聊天图片'),
+        content: SizedBox(
+          width: 480,
+          height: 320,
+          child: ListView.builder(
+            itemCount: photos.length,
+            itemBuilder: (context, index) {
+              final photo = photos[index];
+              return ListTile(
+                title: Text(photo.caption.isEmpty ? '图片消息' : photo.caption, maxLines: 2),
+                subtitle: Text('${stamp(photo.date.toIso8601String())}\n${photo.id}'),
+                onTap: () => Navigator.pop(context, photo.id),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        ],
+      ),
+    );
+    if (imageId == null || !mounted) return null;
+    final file = await FilePicker.pickFile(type: FileType.image);
+    if (file == null) return null;
+    final length = await file.length();
+    if (length == null || length > 8 * 1024 * 1024) {
+      throw const FormatException('请选择 8 MiB 以内的原图。');
+    }
+    await importer.importChatImage(archiveId, imageId, await file.readAsBytes());
+    return '图片已保存到「第一阶段图片」对话。';
+  }
+
   Future<String?> exportBackup() async {
     final password = await askText(
       context,
@@ -246,7 +286,7 @@ class _ArchivePageState extends State<ArchivePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             section(context, '第一阶段历史'),
-            const Text('可以从旧版设置导出 JSON，再导入本机存档。存档保留文本记录，图片文件请在旧版单独备份。'),
+            const Text('导入旧版 JSON 后可复制文本记录。聊天图片可在存档菜单手动关联单独备份的原图。'),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: busy ? null : () => perform(importArchive),
@@ -270,18 +310,22 @@ class _ArchivePageState extends State<ArchivePage> {
                                 () => viewRecord(item['digest'] as String),
                               ),
                         trailing: PopupMenuButton<String>(
+                          tooltip: '存档操作',
                           enabled: !busy,
                           onSelected: (action) => perform(() {
                             final id = item['digest'] as String;
-                            return action == 'migrate'
-                                ? migrateRecord(id)
-                                : exportRecord(id);
+                            return switch (action) {
+                              'migrate' => migrateRecord(id),
+                              'photo' => importLegacyPhoto(id),
+                              _ => exportRecord(id),
+                            };
                           }),
                           itemBuilder: (context) => const [
                             PopupMenuItem(
                               value: 'migrate',
                               child: Text('复制到当前工作区'),
                             ),
+                            PopupMenuItem(value: 'photo', child: Text('关联旧版聊天图片')),
                             PopupMenuItem(value: 'export', child: Text('导出存档')),
                           ],
                         ),

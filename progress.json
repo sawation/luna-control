@@ -42,7 +42,9 @@
     "Windows soft-limit banner with explicit dismiss and transactionally scoped day override for its selected app and pool",
     "Owner-carried encrypted cross-device exchange for text memories and study items with additive merge and conflict counts",
     "Atomic ordinary restore guardrails and vault archive checks that preserve consumed views and deleted reward ID reservations",
-    "Android wall-clock and DST reminder deduplication; keep Windows quota notifications independent from reminder toggle"
+    "Android wall-clock and DST reminder deduplication; keep Windows quota notifications independent from reminder toggle",
+    "Reviewed Bedtime/RP upstream source and licenses, including SelfLock minSdk 34 in real Gradle file",
+    "Owner-selected V1 chat attachment migration with archive validation and idempotence"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -63,7 +65,7 @@
   "test_results": {
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
-    "flutter_test": "28 passed in full suite; 10 startup/task/usage tests passed after recap scheduling adjustment; analysis clean",
+    "flutter_test": "31 tests passed before legacy media and new Bedtime/RP work; four focused legacy/startup tests then passed",
     "web_release": "Latest recap commit built and passed 390/1280 offline Chromium; desktop validates N1, quota preview and chart; three genuine screenshots written",
     "android_timeline": "Java synthetic events passed with javac 21",
     "android_apk": "Gradle after NDK extraction exhausted disk in BLE dependency transform, and in secure-storage dependency transform after cleanup and single-worker retry; V4 artifact absent",
@@ -75,13 +77,14 @@
     "usage_graphs": "6 focused task/usage tests passed, including replay and the seven-day zero/inter-day samples; analysis clean",
     "build_handoff": "Android --check-host verified JDK/components, 847 MiB free and official Flutter Maven 403; no repeated Gradle build. Windows PowerShell bundle ZIP/CRC/SHA-256 checked with synthetic fixtures; real Windows host pending",
     "windows_soft_limit": "Platform channel fixture passed for foreground gaps, tray failure, dismissal, explicit release, stale day and pool reassignment; Flutter analysis clean",
-    "local_exchange": "Independent SQLite workspaces verified encrypted scoped exchange, idempotent replay, conflicting answer preservation and no transferred progress or provider setting",
+    "local_exchange": "SQLite workstation merge and actual offline Chromium encrypted download/re-import passed",
     "backup_boundaries": "Five backup/vault tests passed including late-format rollback, device preference allowlist, invalid password, lost-image reward ID reservation and consumed views",
-    "reminder_boundaries": "Java clock/timezone/DST tests passed, Android Kotlin source compiled, Windows tray handler cross-compiled and six focused Flutter notification/monitor tests passed"
+    "reminder_boundaries": "Java clock/timezone/DST tests passed, Android Kotlin source compiled, Windows tray handler cross-compiled and six focused Flutter notification/monitor tests passed",
+    "legacy_media": "Four targeted tests passed for media migration, original bytes, local date/sender, excluding retracted records and offline startup"
   },
-  "last_commit": "fc74dd244b636c9cbc5b3ade06c336b358cec4db",
+  "last_commit": "9814527526cdb70202f7f92f3a8a1e38c8fac06c",
   "next_action": "Implement deterministic local bedtime schedule and cooling period state first, then independent local RP modules and platform/UI integration. See BEDTIME_AND_RP_ACCEPTANCE.md and existing real-device build blockers.",
-  "updated_at": "2026-12-04T05:40:36+00:00",
+  "updated_at": "2026-12-04T05:44:30+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

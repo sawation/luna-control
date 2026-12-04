@@ -60,6 +60,7 @@ void main() {
       clock = clock.add(const Duration(seconds: 2));
       await monitor.sample();
       expect(events.single.method, 'show');
+      expect((events.single.arguments as Map)['kind'], 'quota');
 
       final first = monitor.notice.value!;
       expect(first.pool, 'focus');

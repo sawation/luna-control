@@ -12,7 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import org.json.JSONObject
-import java.util.Calendar
+import java.util.TimeZone
 
 internal object PlatformReminders {
     private const val PREF = "luna_reminders"
@@ -31,6 +31,13 @@ internal object PlatformReminders {
     }
 
     fun enabled(context: Context): Boolean = prefs(context).getBoolean("enabled", false)
+
+    private fun lastDay(context: Context, slot: String, zone: TimeZone): Int {
+        val preferences = prefs(context)
+        val older = preferences.getLong("last_$slot", 0L)
+        val migrated = if (older > 0L) ReminderCalendar.dayOf(older, zone) else 0
+        return preferences.getInt("last_day_$slot", migrated)
+    }
 
     fun configure(context: Context, enabled: Boolean, slots: Map<*, *>) {
         require(slots.size <= 24)
@@ -58,16 +65,14 @@ internal object PlatformReminders {
         if (!enabled(context) || !allowed(context)) return
         val slots = JSONObject(prefs(context).getString("slots", "{}") ?: "{}")
         val now = System.currentTimeMillis()
+        val zone = TimeZone.getDefault()
         val next = slots.keys().asSequence().mapNotNull { slot ->
             if (!slotPattern.matches(slot)) return@mapNotNull null
-            val time = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, slot.substring(0, 2).toInt())
-                set(Calendar.MINUTE, slot.substring(3).toInt())
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                if (timeInMillis <= now) add(Calendar.DATE, 1)
-            }
-            slot to time.timeInMillis
+            val due = ReminderCalendar.next(
+                now, zone, slot.substring(0, 2).toInt(), slot.substring(3).toInt(),
+                lastDay(context, slot, zone),
+            )
+            if (due > 0L) slot to due else null
         }.minByOrNull { it.second } ?: return
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.second, alarm(context) {
             it.putExtra("slot", next.first)
@@ -82,14 +87,18 @@ internal object PlatformReminders {
             if (!slotPattern.matches(slot)) return
             val due = intent.getLongExtra("due", -1)
             val now = System.currentTimeMillis()
-            // Discard stale alarms after long shutdown or a clock change.
-            if (now < due || now - due >= 2 * 60 * 60 * 1000L) return
+            val zone = TimeZone.getDefault()
+            if (!ReminderCalendar.shouldDeliver(
+                due, now, zone, slot.substring(0, 2).toInt(), slot.substring(3).toInt(),
+                lastDay(context, slot, zone),
+            )) return
             val preferences = prefs(context)
             val slots = JSONObject(preferences.getString("slots", "{}") ?: "{}")
             val body = slots.optString(slot)
-            if (body.isBlank() || preferences.getLong("last_$slot", -1) == due) return
+            if (body.isBlank()) return
             if (post(context, 7000 + slot.replace(":", "").toInt(), "Luna Control", body)) {
-                preferences.edit().putLong("last_$slot", due).apply()
+                preferences.edit().putInt("last_day_$slot", ReminderCalendar.dayOf(due, zone))
+                    .remove("last_$slot").apply()
             }
         } finally {
             schedule(context)

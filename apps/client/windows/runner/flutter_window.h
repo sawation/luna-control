@@ -35,6 +35,7 @@ class FlutterWindow : public Win32Window {
       privacy_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> reminder_channel_;
   NotificationTray tray_;
+  bool tray_shows_reminder_ = false;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> vault_sources_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> usage_channel_;
 };

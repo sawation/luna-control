@@ -112,6 +112,7 @@ class WindowsUsageMonitor {
       await _reminders.invokeMethod<void>('show', {
         'title': 'Luna Control',
         'body': '$title 的今日额度已用完。打开应用可申请时间或手动解除。',
+        'kind': 'quota',
       });
     } on PlatformException {
       // The OS can suppress notifications. The quota remains visible in Luna.

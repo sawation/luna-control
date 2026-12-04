@@ -41,7 +41,8 @@
     "Android build host diagnostics and identity/ABI verification; verified Windows portable bundle packaging on synthetic x64 and ARM64 fixtures",
     "Windows soft-limit banner with explicit dismiss and transactionally scoped day override for its selected app and pool",
     "Owner-carried encrypted cross-device exchange for text memories and study items with additive merge and conflict counts",
-    "Atomic ordinary restore guardrails and vault archive checks that preserve consumed views and deleted reward ID reservations"
+    "Atomic ordinary restore guardrails and vault archive checks that preserve consumed views and deleted reward ID reservations",
+    "Android wall-clock and DST reminder deduplication; keep Windows quota notifications independent from reminder toggle"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -73,11 +74,12 @@
     "build_handoff": "Android --check-host verified JDK/components, 847 MiB free and official Flutter Maven 403; no repeated Gradle build. Windows PowerShell bundle ZIP/CRC/SHA-256 checked with synthetic fixtures; real Windows host pending",
     "windows_soft_limit": "Platform channel fixture passed for foreground gaps, tray failure, dismissal, explicit release, stale day and pool reassignment; Flutter analysis clean",
     "local_exchange": "Independent SQLite workspaces verified encrypted scoped exchange, idempotent replay, conflicting answer preservation and no transferred progress or provider setting",
-    "backup_boundaries": "Five backup/vault tests passed including late-format rollback, device preference allowlist, invalid password, lost-image reward ID reservation and consumed views"
+    "backup_boundaries": "Five backup/vault tests passed including late-format rollback, device preference allowlist, invalid password, lost-image reward ID reservation and consumed views",
+    "reminder_boundaries": "Java clock/timezone/DST tests passed, Android Kotlin source compiled, Windows tray handler cross-compiled and six focused Flutter notification/monitor tests passed"
   },
-  "last_commit": "a91b43b90b175562d3b413a5b8285e0b41957506",
+  "last_commit": "31ea1a567dcf7ec2b372691c5f38180e6eaf8cbc",
   "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
-  "updated_at": "2026-12-04T00:48:23+00:00",
+  "updated_at": "2026-12-04T00:49:02+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

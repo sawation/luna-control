@@ -75,7 +75,10 @@ bool FlutterWindow::OnCreate() {
   reminder_channel_->SetMethodCallHandler(
       [this](const auto& method, auto result) {
         if (method.method_name() == "clear") {
-          tray_.Clear();
+          if (tray_shows_reminder_) {
+            tray_.Clear();
+            tray_shows_reminder_ = false;
+          }
           result->Success();
           return;
         }
@@ -91,13 +94,16 @@ bool FlutterWindow::OnCreate() {
         }
         const auto title = args->find(flutter::EncodableValue("title"));
         const auto body = args->find(flutter::EncodableValue("body"));
+        const auto kind = args->find(flutter::EncodableValue("kind"));
         const auto* title_text = title != args->end() ? std::get_if<std::string>(&title->second) : nullptr;
         const auto* body_text = body != args->end() ? std::get_if<std::string>(&body->second) : nullptr;
+        const auto* notice_kind = kind != args->end() ? std::get_if<std::string>(&kind->second) : nullptr;
         if (title_text == nullptr || body_text == nullptr ||
             !tray_.Show(GetHandle(), Utf16FromUtf8(*title_text), Utf16FromUtf8(*body_text))) {
           result->Error("notification", "Windows notification unavailable");
           return;
         }
+        tray_shows_reminder_ = notice_kind == nullptr || *notice_kind != "quota";
         result->Success();
       });
 

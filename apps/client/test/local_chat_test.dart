@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/chat/platform_reminders.dart';
 import 'package:luna_control/v4/chat/store.dart';
 import 'package:luna_control/v4/providers.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   late Database db;
   late ChatStore store;
@@ -64,6 +68,65 @@ void main() {
     await store.deliverDue(DateTime(2026, 12, 4, 8));
     expect(await store.messages(eventThread), hasLength(2));
   });
+
+  test(
+    'denied Android notification permission keeps local reminder delivery',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const channel = MethodChannel('luna/reminders');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return switch (call.method) {
+          'permission' => false,
+          'capability' => {'enabled': true, 'allowed': false},
+          _ => throw StateError(call.method),
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final reminders = PlatformReminders(store);
+      expect(await reminders.setEnabled(true), isFalse);
+      expect(await reminders.enabled(), isFalse);
+      await reminders.updateSlots();
+      await reminders.deliverInApp(DateTime(2026, 12, 3, 8));
+      expect(await store.messages(eventThread), hasLength(1));
+      expect(calls, ['permission', 'capability', 'capability']);
+    },
+  );
+
+  test(
+    'Windows system reminders require opt-in and use the local deduplication',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const channel = MethodChannel('luna/reminders');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final reminders = PlatformReminders(store);
+      await reminders.deliverInApp(DateTime(2026, 12, 3, 8));
+      expect(calls, isEmpty);
+      expect(await reminders.setEnabled(true), isTrue);
+      await reminders.deliverInApp(DateTime(2026, 12, 3, 12));
+      await reminders.deliverInApp(DateTime(2026, 12, 3, 12));
+      expect(calls.single.method, 'show');
+      expect((calls.single.arguments as Map)['kind'], isNull);
+      await reminders.setEnabled(false);
+      await reminders.deliverInApp(DateTime(2026, 12, 3, 16));
+      expect(calls.map((call) => call.method), ['show', 'clear']);
+      expect(await store.messages(eventThread), hasLength(3));
+    },
+  );
 
   test('mock reply streams, blocked subscription never transmits', () async {
     final request = AIRequest(message: '测试', memories: ['记忆']);

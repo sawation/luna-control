@@ -218,7 +218,7 @@ async function smoke(browser, width) {
       await dialog.getByRole('textbox').click();
       await page.keyboard.insertText(password);
       await dialog.getByRole('button', { name: '确定' }).click();
-      await page.getByText(/跳过重复 3 项/).waitFor();
+      await page.locator('span').filter({ hasText: /跳过重复 3 项/ }).waitFor();
     }
 
     if (width < 780) {

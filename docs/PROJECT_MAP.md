@@ -16,6 +16,7 @@
 | `apps/client/lib/v4/usage/time_review.dart` | 应用时间审批资料预览与回复格式校验 |
 | `apps/client/lib/v4/day_summary.dart` | 跨日后的任务、积分、娱乐用量和可选作息汇总 |
 | `apps/client/lib/v4/local_exchange.dart` | 跨设备加密文字记忆和题库的增量合并 |
+| `apps/client/lib/v4/tasks/listening_exercise.dart` 和 `listening_clip.dart` | 单题本地 WAV 导入、格式校验和播放控制 |
 | `apps/client/android/app/src/main/` | Android 系统使用事件和截图保护 |
 | `apps/client/windows/runner/` | Windows 窗口采样、原生桥接和保护 |
 | `apps/client/lib/ble/` | BLE 适配器和本地历史 |

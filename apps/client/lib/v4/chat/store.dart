@@ -435,19 +435,27 @@ class ChatStore {
     String tags, {
     int? id,
   }) async {
-    if (!memoryCategories.contains(category)) {
-      throw const FormatException('记忆类别无效');
-    }
-    final data = {
-      'category': category,
-      'body': _limited(body, 4000, required: true),
-      'tags': _limited(tags, 300),
-    };
+    final data = memoryFields(category, body, tags);
     if (id == null) {
       await db.insert('v4_chat_memories', data);
     } else {
       await db.update('v4_chat_memories', data, where: 'id=?', whereArgs: [id]);
     }
+  }
+
+  static Map<String, String> memoryFields(
+    String category,
+    String body,
+    String tags,
+  ) {
+    if (!memoryCategories.contains(category)) {
+      throw const FormatException('记忆类别无效');
+    }
+    return {
+      'category': category,
+      'body': _limited(body, 4000, required: true),
+      'tags': _limited(tags, 300),
+    };
   }
 
   Future<void> removeMemory(int id) async {

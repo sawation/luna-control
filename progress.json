@@ -39,7 +39,8 @@
     "Local daily and seven-day usage graphs with quota-day grouping and zero days included",
     "Local daily recap for closed quota days with task counts, earned points, recorded usage and durable deduplication",
     "Android build host diagnostics and identity/ABI verification; verified Windows portable bundle packaging on synthetic x64 and ARM64 fixtures",
-    "Windows soft-limit banner with explicit dismiss and transactionally scoped day override for its selected app and pool"
+    "Windows soft-limit banner with explicit dismiss and transactionally scoped day override for its selected app and pool",
+    "Owner-carried encrypted cross-device exchange for text memories and study items with additive merge and conflict counts"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -69,11 +70,12 @@
     "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending",
     "usage_graphs": "6 focused task/usage tests passed, including replay and the seven-day zero/inter-day samples; analysis clean",
     "build_handoff": "Android --check-host verified JDK/components, 847 MiB free and official Flutter Maven 403; no repeated Gradle build. Windows PowerShell bundle ZIP/CRC/SHA-256 checked with synthetic fixtures; real Windows host pending",
-    "windows_soft_limit": "Platform channel fixture passed for foreground gaps, tray failure, dismissal, explicit release, stale day and pool reassignment; Flutter analysis clean"
+    "windows_soft_limit": "Platform channel fixture passed for foreground gaps, tray failure, dismissal, explicit release, stale day and pool reassignment; Flutter analysis clean",
+    "local_exchange": "Independent SQLite workspaces verified encrypted scoped exchange, idempotent replay, conflicting answer preservation and no transferred progress or provider setting"
   },
-  "last_commit": "f83902f6456de4cad639ceb8f64a93dfc3d3566d",
+  "last_commit": "bde8ea2624078581215bfc5722a0d824ecd2eae8",
   "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
-  "updated_at": "2026-12-04T00:39:48+00:00",
+  "updated_at": "2026-12-04T00:42:53+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

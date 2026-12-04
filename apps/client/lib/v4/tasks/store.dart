@@ -661,6 +661,22 @@ class StudyStore {
   final TaskStore owner;
   StudyStore(this.owner);
   static const mockLength = 20;
+  static Map<String, String> definition(Object? item) {
+    if (item is! Map ||
+        !studyKinds.containsKey(item['kind']) ||
+        item.keys.any(
+          (k) => !{'kind', 'prompt', 'answer', 'note'}.contains(k),
+        )) {
+      throw const FormatException('学习资料格式无效');
+    }
+    return {
+      'kind': item['kind'] as String,
+      'prompt': limited(item['prompt'], 8000, '题干'),
+      'answer': limited(item['answer'], 4000, '参考答案'),
+      'note': limited(item['note'] ?? '', 8000, '解析', required: false),
+    };
+  }
+
   Future<int> importJson(String source) async {
     if (source.length > 2 * 1024 * 1024) {
       throw const FormatException('资料文件超过 2 MB');
@@ -672,20 +688,7 @@ class StudyStore {
     return owner.db.transaction((tx) async {
       var count = 0;
       for (final item in items) {
-        if (item is! Map ||
-            !studyKinds.containsKey(item['kind']) ||
-            item.keys.any(
-              (k) => !{'kind', 'prompt', 'answer', 'note'}.contains(k),
-            )) {
-          throw const FormatException('学习资料格式无效');
-        }
-        final row = {
-          'kind': item['kind'],
-          'prompt': limited(item['prompt'], 8000, '题干'),
-          'answer': limited(item['answer'], 4000, '参考答案'),
-          'note': limited(item['note'] ?? '', 8000, '解析', required: false),
-          'next_ms': 0,
-        };
+        final row = {...definition(item), 'next_ms': 0};
         await tx.rawInsert(
           'INSERT OR IGNORE INTO study_item(kind,prompt,answer,note,next_ms) VALUES (?,?,?,?,?)',
           row.values.toList(),

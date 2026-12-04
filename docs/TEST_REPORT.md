@@ -12,6 +12,7 @@
 | Windows 原生组件编译 | 使用 Debian 的 MinGW-w64 GCC 12 和相同 Flutter 引擎修订的官方头文件，将 Win32 前台采样、托盘、原图确认及 Flutter 窗口桥接编译为 `pe-x86-64` 对象。Windows 插件链接、可运行 EXE 和系统行为仍需 Windows 主机。仓库提供 `scripts/build-windows.ps1`。 |
 | 安装交付脚本 | Android 通过 Bash 语法检查，当前主机预检返回两个官方 Flutter Maven 构件 403。Windows 用官方 PowerShell 7.4.13 在 Linux 验证：x64 和 ARM64 的测试目录生成包含插件 DLL 的 ZIP，CRC 与 SHA-256 通过，并拒绝错误的 x86 PE 标识。测试目录使用合成文件，Windows 原生构建和安装待验证。 |
 | Windows 软限额 | Flutter 平台通道替身验证拖长采样不计时、托盘不可用时 Luna 仍提示、切回 Luna 后提醒保留、手动解除、仅关闭提示、跨日及改绑时间池不会误解除。Windows 原生托盘行为待实机验证。 |
+| 离线学习资料交换 | 两个独立 SQLite 工作区完成加密导出及合并。验证重复导入幂等、不同答案保留接收端题目、已有答题及进度保留、交换包只有允许的文字字段。 |
 | 本地系统提醒、限额和原图确认 | Windows 托盘、Android 后台提醒、无障碍限额和真实系统删除确认等行为均需在对应系统上验证。未操作真实相册文件。 |
 | 实际 ChatGPT / Grok 推理 | 未发送模型请求。ChatGPT 原生账号授权和 Grok 接入资格均待验证。 |
 | 真实蓝牙与截图保护 | 未访问物理设备，待用户授权下实测。 |

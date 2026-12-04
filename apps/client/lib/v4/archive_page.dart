@@ -10,6 +10,7 @@ import 'chat/shared.dart';
 import 'legacy_importer.dart';
 import 'local_backup.dart';
 import 'local_database.dart';
+import 'local_exchange.dart';
 
 class ArchivePage extends StatefulWidget {
   const ArchivePage({super.key, required this.db});
@@ -22,6 +23,7 @@ class ArchivePage extends StatefulWidget {
 class _ArchivePageState extends State<ArchivePage> {
   late final archive = LegacyArchive(widget.db);
   late final backup = LocalBackup(widget.db);
+  late final exchange = LocalExchange(widget.db);
   late Future<List<Map<String, Object?>>> records = archive.list();
   bool busy = false;
 
@@ -154,6 +156,37 @@ class _ArchivePageState extends State<ArchivePage> {
     return '普通数据已恢复。';
   }
 
+  Future<String?> exportExchange() async {
+    final password = await askText(
+      context, '交换包口令（至少 12 个字符）', limit: 256, obscured: true,
+    );
+    if (password == null) return null;
+    final path = await FilePicker.saveFile(
+      fileName: 'luna-learning.lunasync',
+      bytes: await exchange.export(password),
+    );
+    return path == null ? null : '学习交换包已保存。';
+  }
+
+  Future<String?> mergeExchange() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom, allowedExtensions: ['lunasync'],
+    );
+    if (file == null || !mounted) return null;
+    final size = await file.length();
+    if (size == null || size > LocalExchange.limit) {
+      throw const FormatException('学习交换包超过 4 MiB 或无法读取。');
+    }
+    if (!mounted) return null;
+    final password = await askText(
+      context, '交换包口令', limit: 256, obscured: true,
+    );
+    if (password == null) return null;
+    final result = await exchange.merge(await file.readAsBytes(), password);
+    return '新增记忆 ${result.memories} 条、题目 ${result.questions} 道，'
+        '跳过重复 ${result.duplicates} 项，保留本机冲突题目 ${result.conflicts} 道。';
+  }
+
   @override
   Widget build(BuildContext context) => PageBody(
     children: [
@@ -176,6 +209,31 @@ class _ArchivePageState extends State<ArchivePage> {
                 OutlinedButton(
                   onPressed: busy ? null : () => perform(restoreBackup),
                   child: const Text('恢复普通数据'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            section(context, '学习资料交换'),
+            const Text('将加密的文字记忆和题目复制到另一台设备。合并时保留本机题目和复习进度。'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: busy ? null : () => perform(exportExchange),
+                  child: const Text('导出学习交换包'),
+                ),
+                OutlinedButton(
+                  onPressed: busy ? null : () => perform(mergeExchange),
+                  child: const Text('合并学习交换包'),
                 ),
               ],
             ),

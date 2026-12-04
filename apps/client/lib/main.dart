@@ -21,6 +21,7 @@ import 'v4/tasks/store.dart';
 import 'v4/usage/store.dart';
 import 'v4/usage/usage_page.dart';
 import 'v4/usage/windows_monitor.dart';
+import 'v4/usage/windows_bedtime_banner.dart';
 import 'v4/vault/vault_page.dart';
 import 'v4/vault/vault_store.dart';
 
@@ -408,24 +409,6 @@ class _LocalWorkspaceState extends State<LocalWorkspace> with WidgetsBindingObse
         },
       );
 
-  Widget windowsBedtimeBanner(WindowsUsageMonitor monitor) =>
-      ValueListenableBuilder<BedtimeWindow?>(
-        valueListenable: monitor.bedtimeNotice,
-        builder: (context, period, _) => period == null
-            ? const SizedBox.shrink()
-            : MaterialBanner(
-                content: const Text('已进入作息时段。'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
-                      builder: (_) => BedtimePage(db: widget.db, serviceAvailable: true),
-                    )),
-                    child: const Text('查看作息及解除选项'),
-                  ),
-                ],
-              ),
-      );
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -442,7 +425,12 @@ class _LocalWorkspaceState extends State<LocalWorkspace> with WidgetsBindingObse
           child: Column(
             children: [
               if (windowsUsage case final monitor?) windowsLimitBanner(monitor),
-              if (windowsUsage case final monitor?) windowsBedtimeBanner(monitor),
+              if (windowsUsage case final monitor?) WindowsBedtimeBanner(
+                monitor: monitor,
+                openDetails: () => Navigator.push<void>(context, MaterialPageRoute(
+                  builder: (_) => BedtimePage(db: widget.db, serviceAvailable: true),
+                )),
+              ),
               Expanded(
                 child: KeyedSubtree(
                   key: ValueKey(selected),

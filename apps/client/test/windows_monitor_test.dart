@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luna_control/v4/bedtime/scheduler.dart';
+import 'package:luna_control/v4/usage/windows_bedtime_banner.dart';
 import 'package:luna_control/v4/usage/windows_monitor.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -18,7 +20,9 @@ void main() {
       final monitor = WindowsUsageMonitor(db, clock: () => now);
       addTearDown(db.close);
       addTearDown(monitor.dispose);
-      await monitor.bedtime.initialize();
+      await monitor.initialize();
+      await monitor.store.savePool('entertainment', 'Entertainment', 60, 0);
+      await monitor.store.manage('game', 'Game', 'entertainment', now);
       await monitor.bedtime.configure(
         enabled: true,
         rules: {DateTime.friday: BedtimeScheduler.example},
@@ -55,6 +59,149 @@ void main() {
       expect(monitor.bedtimeNotice.value, isNull);
       expect(await db.query('usage_daily'), isEmpty);
       expect(await db.query('usage_override'), isEmpty);
+    },
+  );
+
+  test('Windows prompt is renewed only for the selected foreground app and rejects stale exits', () async {
+    final db = await databaseFactoryFfiNoIsolate.openDatabase(
+      inMemoryDatabasePath,
+    );
+    var now = DateTime(2026, 12, 4, 23, 45);
+    final monitor = WindowsUsageMonitor(db, clock: () => now);
+    addTearDown(db.close);
+    addTearDown(monitor.dispose);
+    await monitor.initialize();
+    await monitor.store.savePool('play', 'Play', 0, 0);
+    await monitor.store.manage('game', 'Game', 'play', now);
+    await monitor.store.manage('essential', 'Essential', 'play', now);
+    await monitor.store.setEnabled(true, now);
+    await monitor.store.setLimitEnabled(true);
+    await monitor.bedtime.configure(
+      enabled: true,
+      rules: {DateTime.friday: BedtimeScheduler.example},
+    );
+    await monitor.bedtime.setTarget('game', managed: true);
+    await monitor.bedtime.setTarget('essential', managed: true, exempt: true);
+
+    const usage = MethodChannel('luna/usage');
+    const tray = MethodChannel('luna/reminders');
+    const prompt = MethodChannel('luna/windows_bedtime');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? foreground = 'game';
+    var unavailable = false;
+    final requests = <MethodCall>[];
+    messenger.setMockMethodCallHandler(usage, (_) async {
+      if (unavailable) throw PlatformException(code: 'unavailable');
+      return foreground;
+    });
+    messenger.setMockMethodCallHandler(tray, (_) async => null);
+    messenger.setMockMethodCallHandler(
+      prompt,
+      (call) async => requests.add(call),
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(usage, null);
+      messenger.setMockMethodCallHandler(tray, null);
+      messenger.setMockMethodCallHandler(prompt, null);
+    });
+    monitor.start();
+
+    Future<bool> safetyExit(Map<Object?, Object?> message) async {
+      const codec = StandardMethodCodec();
+      final reply = await messenger.handlePlatformMessage(
+        prompt.name,
+        codec.encodeMethodCall(MethodCall('safetyExit', message)),
+        null,
+      );
+      return codec.decodeEnvelope(reply!) as bool;
+    }
+
+    await monitor.sample();
+    final first = requests.single.arguments as Map<Object?, Object?>;
+    expect(first['app'], 'game');
+    expect(first['ends'], DateTime(2026, 12, 5, 7, 30).millisecondsSinceEpoch);
+    expect(await safetyExit({...first, 'session': 'stale'}), isFalse);
+
+    foreground = 'essential';
+    await monitor.sample();
+    expect(requests.last.method, 'hide');
+    expect(await safetyExit(first), isFalse);
+    expect(monitor.bedtimeNotice.value, isNull);
+    foreground = 'game';
+    await monitor.sample();
+    unavailable = true;
+    await monitor.sample();
+    expect(requests.last.method, 'hide');
+    expect(monitor.bedtimeNotice.value, isNull);
+    unavailable = false;
+    await monitor.sample();
+    await monitor.store.release('game');
+    expect(await safetyExit(first), isFalse);
+    await monitor.sample();
+    expect(requests.last.method, 'hide');
+    await monitor.store.manage('game', 'Game', 'play', now);
+    await monitor.sample();
+    expect(await safetyExit(first), isTrue);
+    expect((await monitor.bedtime.status(now)).released, isTrue);
+    expect(await monitor.store.exhaustedPool('game', now), isNotNull);
+    expect(await db.query('usage_override'), isEmpty);
+
+    now = DateTime(2026, 12, 11, 23, 45);
+    await monitor.sample();
+    final second = requests.last.arguments as Map<Object?, Object?>;
+    expect(second['session'], isNot(first['session']));
+    now = DateTime(2026, 12, 12, 7, 30);
+    await monitor.sample();
+    expect(requests.last.method, 'hide');
+    expect(monitor.bedtimeNotice.value, isNull);
+    expect(await safetyExit(second), isFalse);
+  });
+
+  testWidgets(
+    'safe exit from the real Luna Windows banner needs no cooling period',
+    (tester) async {
+      final now = DateTime(2026, 12, 4, 23, 45);
+      const usage = MethodChannel('luna/usage');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(usage, (_) async => 'game');
+      addTearDown(() => messenger.setMockMethodCallHandler(usage, null));
+      late Database db;
+      late WindowsUsageMonitor monitor;
+      await tester.runAsync(() async {
+        db = await databaseFactoryFfiNoIsolate.openDatabase(
+          inMemoryDatabasePath,
+        );
+        monitor = WindowsUsageMonitor(db, clock: () => now);
+        addTearDown(db.close);
+        addTearDown(monitor.dispose);
+        await monitor.initialize();
+        await monitor.store.savePool('play', 'Play', 0, 0);
+        await monitor.store.manage('game', 'Game', 'play', now);
+        await monitor.bedtime.configure(
+          enabled: true,
+          rules: {DateTime.friday: BedtimeScheduler.example},
+        );
+        await monitor.bedtime.setTarget('game', managed: true);
+        await monitor.sample();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WindowsBedtimeBanner(monitor: monitor, openDetails: () {}),
+          ),
+        ),
+      );
+      final exit = find.text('立即安全退出作息');
+      expect(exit, findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(exit);
+        expect((await monitor.bedtime.status(now)).released, isTrue);
+        expect(await db.query('usage_override'), isEmpty);
+      });
+      await tester.pumpAndSettle();
+      expect(exit, findsNothing);
     },
   );
 

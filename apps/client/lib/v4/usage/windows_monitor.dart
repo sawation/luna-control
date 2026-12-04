@@ -29,6 +29,7 @@ class WindowsUsageMonitor {
   final _bedtimeNotice = ValueNotifier<BedtimeWindow?>(null);
   ValueListenable<BedtimeWindow?> get bedtimeNotice => _bedtimeNotice;
   String? _bedtimeApp;
+  ({String app, BedtimeWindow period})? _prompt;
   String? _lastBedtimeKey;
   Timer? _timer;
   bool _disposed = false;
@@ -41,6 +42,7 @@ class WindowsUsageMonitor {
   final _notice = ValueNotifier<WindowsLimitNotice?>(null);
   ValueListenable<WindowsLimitNotice?> get notice => _notice;
   static const _reminders = MethodChannel('luna/reminders');
+  static const _bedtimePrompt = MethodChannel('luna/windows_bedtime');
 
   Future<void> initialize() async {
     await store.initialize();
@@ -48,6 +50,7 @@ class WindowsUsageMonitor {
   }
 
   void start() {
+    _bedtimePrompt.setMethodCallHandler(_handlePrompt);
     _timer ??= Timer.periodic(
       const Duration(seconds: 2),
       (_) => unawaited(sample()),
@@ -65,6 +68,7 @@ class WindowsUsageMonitor {
       final trackingOn = settings['enabled'] == 1;
       if (!trackingOn && !bedtimeOn) {
         _clear();
+        await _hidePrompt();
         return;
       }
       final app = await _channel.invokeMethod<String>('sample');
@@ -100,9 +104,13 @@ class WindowsUsageMonitor {
       } else {
         _bedtimeNotice.value = null;
         _bedtimeApp = null;
+        await _hidePrompt();
       }
     } catch (_) {
-      if (!_disposed) _clear();
+      if (!_disposed) {
+        _clear();
+        await _hidePrompt();
+      }
     } finally {
       _busy = false;
     }
@@ -112,10 +120,26 @@ class WindowsUsageMonitor {
     final watched = app ?? _bedtimeApp;
     final period = watched == null
         ? null
-        : await bedtime.restrictsWindow(watched, at, eligible: true);
+        : await bedtime.restrictsWindow(
+            watched,
+            at,
+            eligible: true,
+            requireManaged: true,
+          );
     if (_disposed) return;
     _bedtimeApp = period == null ? null : watched;
     _bedtimeNotice.value = period;
+    if (period != null && app != null) {
+      _prompt = (app: app, period: period);
+      await _sendPrompt('show', {
+        'app': app,
+        'session': period.key,
+        'ends': period.ends.millisecondsSinceEpoch,
+      });
+    } else {
+      await _hidePrompt();
+    }
+    if (_disposed) return;
     if (period == null || _lastBedtimeKey == period.key) return;
     _lastBedtimeKey = period.key;
     try {
@@ -129,6 +153,55 @@ class WindowsUsageMonitor {
     } on MissingPluginException {
       // The foreground channel is also used by local test environments.
     }
+  }
+
+  Future<void> _sendPrompt(String method, [Map<String, Object>? args]) async {
+    try {
+      await _bedtimePrompt.invokeMethod<void>(method, args);
+    } on PlatformException {
+      // Native presentation fails open. The Luna banner remains available.
+    } on MissingPluginException {
+      // Older runners still provide the Luna banner and tray notice.
+    }
+  }
+
+  Future<void> _hidePrompt() async {
+    if (_prompt == null) return;
+    _prompt = null;
+    await _sendPrompt('hide');
+  }
+
+  Future<Object?> _handlePrompt(MethodCall call) async {
+    final args = call.arguments;
+    final saved = _prompt;
+    if (_disposed ||
+        call.method != 'safetyExit' ||
+        args is! Map ||
+        saved == null ||
+        args['app'] != saved.app ||
+        args['session'] != saved.period.key ||
+        args['ends'] != saved.period.ends.millisecondsSinceEpoch) {
+      return false;
+    }
+    return safetyExitBedtime(saved.period);
+  }
+
+  Future<bool> safetyExitBedtime(BedtimeWindow expected) async {
+    final app = _bedtimeApp;
+    if (_disposed || _bedtimeNotice.value != expected || app == null) {
+      return false;
+    }
+    final released = await bedtime.safetyExit(
+      _clock(),
+      expected: expected,
+      managedApp: app,
+    );
+    if (!_disposed && released) {
+      _bedtimeNotice.value = null;
+      _bedtimeApp = null;
+      await _hidePrompt();
+    }
+    return released;
   }
 
   Future<void> _alert(String? app, DateTime now) async {
@@ -195,6 +268,8 @@ class WindowsUsageMonitor {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _bedtimePrompt.setMethodCallHandler(null);
+    unawaited(_hidePrompt());
     _clear();
     _notice.dispose();
     _bedtimeNotice.dispose();

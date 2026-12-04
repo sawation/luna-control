@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "bedtime_prompt.h"
 #include "notification_tray.h"
 #include "win32_window.h"
 
@@ -38,6 +39,8 @@ class FlutterWindow : public Win32Window {
   bool tray_shows_reminder_ = false;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> vault_sources_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> usage_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> bedtime_channel_;
+  BedtimePrompt bedtime_prompt_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

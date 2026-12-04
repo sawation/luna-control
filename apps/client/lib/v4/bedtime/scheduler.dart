@@ -354,20 +354,31 @@ class BedtimeScheduler {
     String app,
     DateTime now, {
     required bool eligible,
+    bool requireManaged = false,
   }) async {
     if (!eligible) return null;
     return db.transaction((tx) async {
       final active = await _active(tx, now.toLocal());
       final state = await _status(tx, active.window);
       if (state.window == null || state.released) return null;
-      final targets = await tx.query(
-        'bedtime_target',
-        where: 'app=? AND exempt=0',
-        whereArgs: [app],
-      );
-      return targets.isNotEmpty ? state.window : null;
+      return await _selectedTarget(tx, app, requireManaged: requireManaged)
+          ? state.window
+          : null;
     });
   }
+
+  Future<bool> _selectedTarget(
+    Transaction tx,
+    String app, {
+    required bool requireManaged,
+  }) async => (await tx.rawQuery(
+    '''
+      SELECT 1 FROM bedtime_target t
+      ${requireManaged ? 'JOIN usage_app a ON a.id=t.app' : ''}
+      WHERE t.app=? AND t.exempt=0
+    ''',
+    [app],
+  )).isNotEmpty;
 
   Future<DateTime?> request(DateTime now, {String? reason}) =>
       db.transaction((tx) async {
@@ -408,16 +419,32 @@ class BedtimeScheduler {
   });
 
   Future<bool> confirm(DateTime now) => _release(now, emergency: false);
-  Future<bool> safetyExit(DateTime now) => _release(now, emergency: true);
+  Future<bool> safetyExit(
+    DateTime now, {
+    BedtimeWindow? expected,
+    String? managedApp,
+  }) => _release(
+    now,
+    emergency: true,
+    expected: expected,
+    managedApp: managedApp,
+  );
 
   Future<bool> _release(
     DateTime now, {
     required bool emergency,
+    BedtimeWindow? expected,
+    String? managedApp,
   }) => db.transaction((tx) async {
     final active = await _active(tx, now.toLocal());
     final state = await _status(tx, active.window);
     final window = state.window;
     if (window == null || state.released) return false;
+    if (expected != null && window != expected) return false;
+    if (managedApp != null &&
+        !await _selectedTarget(tx, managedApp, requireManaged: true)) {
+      return false;
+    }
     if (!emergency) {
       final ready = state.confirmAt;
       if (ready == null || now.isBefore(ready)) return false;

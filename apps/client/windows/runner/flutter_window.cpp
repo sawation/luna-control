@@ -68,6 +68,47 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  bedtime_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "luna/windows_bedtime",
+          &flutter::StandardMethodCodec::GetInstance());
+  bedtime_channel_->SetMethodCallHandler([this](const auto& method, auto result) {
+    if (method.method_name() == "hide") {
+      bedtime_prompt_.Hide();
+      result->Success();
+      return;
+    }
+    if (method.method_name() != "show") {
+      result->NotImplemented();
+      return;
+    }
+    const auto* args = method.arguments()
+        ? std::get_if<flutter::EncodableMap>(method.arguments()) : nullptr;
+    const auto field = [args](const char* name) -> const flutter::EncodableValue* {
+      if (args == nullptr) return nullptr;
+      const auto value = args->find(flutter::EncodableValue(name));
+      return value == args->end() ? nullptr : &value->second;
+    };
+    const auto* app = std::get_if<std::string>(field("app"));
+    const auto* session = std::get_if<std::string>(field("session"));
+    const auto* ends = std::get_if<int64_t>(field("ends"));
+    if (app == nullptr || session == nullptr || ends == nullptr) {
+      bedtime_prompt_.Hide();
+      result->Error("arguments", "Missing bedtime prompt identity");
+      return;
+    }
+    bedtime_prompt_.Show(*app, *session, *ends,
+        [this](const std::string& path, const std::string& key, int64_t until) {
+          bedtime_channel_->InvokeMethod("safetyExit",
+              std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
+                  {flutter::EncodableValue("app"), flutter::EncodableValue(path)},
+                  {flutter::EncodableValue("session"), flutter::EncodableValue(key)},
+                  {flutter::EncodableValue("ends"), flutter::EncodableValue(until)},
+              }));
+        });
+    result->Success();
+  });
+
   reminder_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "luna/reminders",
@@ -152,6 +193,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  bedtime_prompt_.Hide();
+  bedtime_channel_.reset();
   tray_.Clear();
   vault_sources_channel_.reset();
   reminder_channel_.reset();
@@ -168,6 +211,9 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_TIMECHANGE || message == WM_POWERBROADCAST) {
+    bedtime_prompt_.Hide();
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

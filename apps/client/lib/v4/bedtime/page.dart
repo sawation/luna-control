@@ -634,6 +634,7 @@ class _BedtimePageState extends State<BedtimePage> {
                   : (enabled) => run(() => scheduler.includeInRecap(enabled)),
             ),
             section(context, '作息管理应用'),
+            const Text('请选择仅用于娱乐的应用。通信、支付、医疗和安全工具请设为作息白名单。'),
             FutureBuilder(
               future: apps,
               builder: (context, results) => Column(

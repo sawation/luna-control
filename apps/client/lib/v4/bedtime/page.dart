@@ -194,9 +194,26 @@ class _BedtimePageState extends State<BedtimePage> {
 
   Future<List<Map<String, Object?>>> selectedApps() async {
     await ready;
-    return widget.db.rawQuery('''
+    final rows = await widget.db.rawQuery('''
       SELECT a.id,a.name,t.exempt FROM usage_app a LEFT JOIN bedtime_target t ON t.app=a.id ORDER BY a.name
     ''');
+    if (!android || rows.isEmpty) return rows;
+    Set<String> eligible = {};
+    try {
+      final ids = await _usage.invokeListMethod<String>(
+        'bedtimeApps',
+        rows.map((row) => row['id']).toList(),
+      );
+      eligible = ids?.toSet() ?? {};
+    } on PlatformException {
+      // Unknown applications remain available to whitelist only.
+    } on MissingPluginException {
+      // An older runner cannot verify native bedtime eligibility.
+    }
+    return [
+      for (final row in rows)
+        {...row, 'eligible': eligible.contains(row['id'])},
+    ];
   }
 
   @override
@@ -635,6 +652,8 @@ class _BedtimePageState extends State<BedtimePage> {
             ),
             section(context, '作息管理应用'),
             const Text('请选择仅用于娱乐的应用。通信、支付、医疗和安全工具请设为作息白名单。'),
+            if (android)
+              const Text('Android 可识别的第三方游戏、音频和视频应用可参与作息。音视频使用保留系统操作的顶部提示。'),
             FutureBuilder(
               future: apps,
               builder: (context, results) => Column(
@@ -644,19 +663,26 @@ class _BedtimePageState extends State<BedtimePage> {
                   for (final row in results.data ?? <Map<String, Object?>>[])
                     ListTile(
                       title: Text(row['name'] as String),
+                      subtitle: row['eligible'] == false
+                          ? const Text('系统无法确认可安全覆盖')
+                          : null,
                       trailing: DropdownButton<String>(
                         value: row['exempt'] == null
                             ? 'none'
                             : row['exempt'] == 1
                             ? 'exempt'
                             : 'managed',
-                        items: const [
-                          DropdownMenuItem(value: 'none', child: Text('未管理')),
-                          DropdownMenuItem(
-                            value: 'managed',
-                            child: Text('作息限制'),
+                        items: [
+                          const DropdownMenuItem(
+                            value: 'none',
+                            child: Text('未管理'),
                           ),
                           DropdownMenuItem(
+                            value: 'managed',
+                            enabled: row['eligible'] != false,
+                            child: const Text('作息限制'),
+                          ),
+                          const DropdownMenuItem(
                             value: 'exempt',
                             child: Text('作息白名单'),
                           ),

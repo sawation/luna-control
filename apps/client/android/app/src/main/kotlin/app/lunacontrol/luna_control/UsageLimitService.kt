@@ -3,7 +3,6 @@ package app.lunacontrol.luna_control
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -14,6 +13,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
@@ -25,7 +25,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 
-/** An opt-in front-window limit for games the user has explicitly selected. */
+/** Opt-in bedtime and game quota overlays using the same local service. */
 class UsageLimitService : AccessibilityService() {
     companion object {
         @Volatile var running = false
@@ -42,16 +42,20 @@ class UsageLimitService : AccessibilityService() {
         val allowedMillis: Long,
         val usedMillis: Long,
     )
+    private data class ObservedWindow(val component: ForegroundActivity, val windowId: Int)
+
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
-    private var foreground: String? = null
+    private var foreground: ObservedWindow? = null
     private var overlay: LinearLayout? = null
     private var displayed: Limit? = null
     private var displayedBedtime: BedtimeLimits.Window? = null
+    private val bedtimeSession = BedtimeOverlaySession()
     private var bedtimeRemaining: TextView? = null
     private var busy = false
     private var lastWarningCheck = -30000L
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
+    private val expiredOverlay = Runnable { hide() }
     private val tick = object : Runnable {
         override fun run() {
             warnBeforeBedtime()
@@ -88,8 +92,12 @@ class UsageLimitService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val next = event.packageName?.toString() ?: return
-        if (next == packageName && event.className?.toString() != MainActivity::class.java.name) return
+        val app = event.packageName?.toString()
+        val activity = event.className?.toString()
+        if (app == packageName && activity != MainActivity::class.java.name && overlay != null) return
+        val next = if (!app.isNullOrBlank() && !activity.isNullOrBlank() && event.windowId >= 0) {
+            ObservedWindow(ForegroundActivity(app, activity), event.windowId)
+        } else null
         if (next == foreground) return
         foreground = next
         hide()
@@ -112,36 +120,54 @@ class UsageLimitService : AccessibilityService() {
 
     private fun refresh() {
         val candidate = foreground
-        if (candidate == null || !canCover(candidate)) {
+        if (candidate == null || !canCover()) {
             hide()
             return
         }
         if (busy || worker.isShutdown) return
         busy = true
         worker.execute {
+            val component = candidate.component
+            val kind = BedtimeApplications.activityKind(this, component)
+            val now = System.currentTimeMillis()
             val bedtime = try {
-                SQLiteDatabase.openDatabase(getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READONLY).use {
-                    BedtimeLimits.active(it, candidate, System.currentTimeMillis())
-                }
+                if (kind == null) null else SQLiteDatabase.openDatabase(
+                    getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READONLY,
+                ).use { db -> BedtimeLimits.active(db, component.app, now) }
+                    ?.takeIf { bedtimeSession.lease(it.key, it.endsAt, now) > 0 }
             } catch (_: Exception) {
                 null
             }
-            val limit = if (bedtime == null) try {
-                readLimit(candidate)
+            val limit = if (bedtime == null && kind == BedtimeApplications.Kind.GAME) try {
+                readLimit(component.app)
             } catch (_: Exception) {
                 null
             } else null
+            val confirmed = (bedtime != null || limit != null) && try {
+                UsageAccess.confirmsForeground(this, component, System.currentTimeMillis())
+            } catch (_: RuntimeException) {
+                false
+            }
             handler.post {
                 busy = false
-                if (!running || candidate != foreground || !canCover(candidate)) {
+                val lease = bedtime?.let { bedtimeSession.lease(it.key, it.endsAt, System.currentTimeMillis()) } ?: 0
+                if (candidate != foreground) {
+                    refresh()
+                } else if (!confirmed || !canCover()) {
                     hide()
-                } else if (bedtime != null) {
-                    if (displayedBedtime != bedtime) showBedtime(candidate, bedtime)
+                } else if (bedtime != null && lease > 0) {
+                    if (displayedBedtime != bedtime) {
+                        showBedtime(component.app, bedtime, kind == BedtimeApplications.Kind.MEDIA)
+                    }
                     bedtimeRemaining?.text = bedtimeTime(bedtime)
+                    if (displayedBedtime != null) {
+                        handler.removeCallbacks(expiredOverlay)
+                        handler.postDelayed(expiredOverlay, lease)
+                    }
                 } else if (limit == null) {
                     hide()
                 } else if (displayed?.pool != limit.pool || displayed?.day != limit.day) {
-                    show(candidate, limit)
+                    show(component.app, limit)
                 }
             }
         }
@@ -154,7 +180,7 @@ class UsageLimitService : AccessibilityService() {
         return "约剩 $remaining 分钟 · $ends 恢复"
     }
 
-    private fun showBedtime(app: String, bedtime: BedtimeLimits.Window) {
+    private fun showBedtime(app: String, bedtime: BedtimeLimits.Window, compact: Boolean) {
         hide()
         val space = (24 * resources.displayMetrics.density).toInt()
         val view = LinearLayout(this).apply {
@@ -165,25 +191,21 @@ class UsageLimitService : AccessibilityService() {
             isClickable = true
             addView(Button(context).apply {
                 text = "立即安全退出作息"
-                setOnClickListener {
-                    hide()
-                    foreground = null
-                    if (!worker.isShutdown) worker.execute {
-                        try {
-                            SQLiteDatabase.openDatabase(getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-                                BedtimeLimits.safetyExit(it, app, bedtime, System.currentTimeMillis())
-                            }
-                        } catch (_: Exception) {
-                            handler.post { if (running) openBedtime() }
-                        }
-                    }
-                }
+                setOnClickListener { exitBedtime(app, bedtime) }
             })
             addView(Button(context).apply {
                 text = "查看作息与普通解除"
                 setOnClickListener { openBedtime() }
             })
-            addView(ScrollView(context).apply {
+            if (compact) {
+                val timer = TextView(context).apply {
+                    text = bedtimeTime(bedtime)
+                    setTextColor(Color.rgb(245, 233, 255))
+                    gravity = Gravity.CENTER
+                }
+                bedtimeRemaining = timer
+                addView(timer)
+            } else addView(ScrollView(context).apply {
                 isFillViewport = true
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -217,7 +239,22 @@ class UsageLimitService : AccessibilityService() {
                 })
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        if (showOverlay(view)) displayedBedtime = bedtime
+        if (showOverlay(view, compact)) displayedBedtime = bedtime
+    }
+
+    private fun exitBedtime(app: String, bedtime: BedtimeLimits.Window) {
+        if (displayedBedtime != bedtime) return
+        bedtimeSession.escape(bedtime.key)
+        hide()
+        if (!worker.isShutdown) worker.execute {
+            try {
+                SQLiteDatabase.openDatabase(getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READWRITE).use {
+                    BedtimeLimits.safetyExit(it, app, bedtime, System.currentTimeMillis())
+                }
+            } catch (_: Exception) {
+                // The existing service still suppresses this session.
+            }
+        }
     }
 
     private fun openBedtime() {
@@ -228,16 +265,12 @@ class UsageLimitService : AccessibilityService() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 
-    @Suppress("DEPRECATION")
-    private fun canCover(id: String): Boolean {
-        if (!running || Build.VERSION.SDK_INT < 26 || id == packageName || !UsageAccess.granted(this)) return false
-        if (!getSystemService(PowerManager::class.java).isInteractive ||
-            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
+    private fun canCover(): Boolean {
+        if (!running || Build.VERSION.SDK_INT < 26) return false
         return try {
-            val info = packageManager.getApplicationInfo(id, 0)
-            info.category == ApplicationInfo.CATEGORY_GAME &&
-                info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-        } catch (_: Exception) {
+            UsageAccess.granted(this) && getSystemService(PowerManager::class.java).isInteractive &&
+                !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        } catch (_: RuntimeException) {
             false
         }
     }
@@ -345,14 +378,22 @@ class UsageLimitService : AccessibilityService() {
         if (showOverlay(view)) displayed = limit
     }
 
-    private fun showOverlay(view: LinearLayout): Boolean {
+    private fun showOverlay(view: LinearLayout, compact: Boolean = false): Boolean {
         val parameters = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+            if (compact) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                if (compact) WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.OPAQUE,
         )
+        if (compact) {
+            parameters.gravity = Gravity.TOP
+            if (Build.VERSION.SDK_INT >= 30) {
+                parameters.setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                parameters.setFitInsetsIgnoringVisibility(true)
+            }
+        }
         return try {
             windowManager.addView(view, parameters)
             overlay = view
@@ -385,6 +426,7 @@ class UsageLimitService : AccessibilityService() {
     }
 
     private fun hide() {
+        handler.removeCallbacks(expiredOverlay)
         overlay?.let { view ->
             try {
                 windowManager.removeView(view)

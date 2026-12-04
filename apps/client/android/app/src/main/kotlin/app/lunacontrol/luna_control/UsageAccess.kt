@@ -41,4 +41,17 @@ internal object UsageAccess {
         }
         return timeline.finish()
     }
+
+    fun confirmsForeground(context: Context, candidate: ForegroundActivity, now: Long): Boolean {
+        if (!granted(context)) return false
+        val usage = context.getSystemService(UsageStatsManager::class.java) ?: return false
+        val events = usage.queryEvents(maxOf(0L, now - 2 * 60 * 60 * 1000L), now) ?: return false
+        val state = BedtimeForeground()
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            if (!events.getNextEvent(event)) return false
+            state.event(event.eventType, event.packageName, event.className)
+        }
+        return state.matches(candidate)
+    }
 }

@@ -109,6 +109,13 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                         "apps" -> result.success(UsageAccess.apps(this))
+                        "bedtimeApps" -> {
+                            val apps = (call.arguments as? List<*>)?.filterIsInstance<String>().orEmpty()
+                            usageWorker.execute {
+                                val eligible = apps.filter { BedtimeApplications.kind(this, it) != null }
+                                runOnUiThread { result.success(eligible) }
+                            }
+                        }
                         "limitAvailable" -> result.success(Build.VERSION.SDK_INT >= 26)
                         "limitRunning" -> result.success(UsageLimitService.running)
                         "limitPermission" -> {

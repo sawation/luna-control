@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="luna_usage_limit_label">Luna Control 游戏额度</string>
-    <string name="luna_usage_limit_description">仅识别当前应用的包名，在已选游戏耗尽额度时显示可手动解除的提示。不读取窗口内容。</string>
+    <string name="luna_usage_limit_label">Luna Control 作息与游戏额度</string>
+    <string name="luna_usage_limit_description">根据应用包名、活动类名及本机使用事件，为已选娱乐应用显示可立即解除的作息提示，并提供游戏额度提示。不读取窗口内容。</string>
 </resources>

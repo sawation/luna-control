@@ -1,0 +1,167 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/bedtime/scheduler.dart';
+import 'package:luna_control/v4/usage/store.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  sqfliteFfiInit();
+  late Directory directory;
+  late Database db;
+  late BedtimeScheduler scheduler;
+
+  Future<void> open() async {
+    db = await databaseFactoryFfiNoIsolate.openDatabase(
+      '${directory.path}/bedtime.sqlite',
+    );
+    scheduler = BedtimeScheduler(db);
+    await scheduler.initialize();
+  }
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('luna-bedtime-test');
+    await open();
+  });
+  tearDown(() async {
+    await db.close();
+    await directory.delete(recursive: true);
+  });
+
+  test(
+    'weekday anchoring, midnight, weekend, rest, whitelist and protection',
+    () async {
+      final friday = DateTime(2026, 12, 4);
+      await scheduler.setTarget('game', managed: true);
+      await scheduler.setTarget('alarm', managed: true);
+      expect(
+        await scheduler.restricts(
+          'game',
+          DateTime(2026, 12, 4, 23, 45),
+          eligible: true,
+        ),
+        isFalse,
+      );
+      await scheduler.configure(
+        enabled: true,
+        rules: {
+          DateTime.friday: BedtimeScheduler.example,
+          DateTime.saturday: (startMinute: 22 * 60, endMinute: 8 * 60),
+        },
+      );
+      final start = DateTime(2026, 12, 4, 23, 30);
+      expect(
+        (await scheduler.status(start.subtract(const Duration(seconds: 1))))
+            .window,
+        isNull,
+      );
+      final morning = DateTime(2026, 12, 5, 1);
+      final window = (await scheduler.status(morning)).window!;
+      expect(window.starts, start);
+      expect(window.ends, DateTime(2026, 12, 5, 7, 30));
+      expect(
+        await scheduler.restricts('game', morning, eligible: true),
+        isTrue,
+      );
+      expect(
+        await scheduler.restricts('alarm', morning, eligible: false),
+        isFalse,
+      );
+      expect(
+        await scheduler.restricts('other', morning, eligible: true),
+        isFalse,
+      );
+      await scheduler.setTarget('game', managed: true, exempt: true);
+      expect(
+        await scheduler.restricts('game', morning, eligible: true),
+        isFalse,
+      );
+      await scheduler.setRestDay(friday, true);
+      expect((await scheduler.status(morning)).window, isNull);
+      await scheduler.setRestDay(friday, false);
+      expect((await scheduler.status(window.ends)).window, isNull);
+      final weekend = (await scheduler.status(DateTime(2026, 12, 5, 22)))
+          .window!;
+      expect(weekend.ends, DateTime(2026, 12, 6, 8));
+      expect(
+        (await scheduler.status(DateTime(2026, 12, 6, 22))).window,
+        isNull,
+      );
+    },
+  );
+
+  test('request cooldown survives reopen and needs explicit confirmation; cancel and expiry clear', () async {
+    await scheduler.configure(
+      enabled: true,
+      rules: {DateTime.friday: BedtimeScheduler.example},
+    );
+    final now = DateTime(2026, 12, 4, 23, 57);
+    final end = DateTime(2026, 12, 5, 7, 30);
+    final ready = now.add(const Duration(minutes: 10));
+    expect(await scheduler.request(now, reason: 'optional'), ready);
+    await db.close();
+    await open();
+    expect((await scheduler.status(now)).confirmAt, ready);
+    expect(await scheduler.confirm(now), isFalse);
+    expect(
+      await scheduler.confirm(now.subtract(const Duration(minutes: 2))),
+      isFalse,
+    );
+    expect((await scheduler.status(ready)).released, isFalse);
+    expect(await scheduler.cancel(now), isTrue);
+    expect(await scheduler.confirm(ready), isFalse);
+    expect(await scheduler.request(now), ready);
+    expect(await scheduler.confirm(ready), isTrue);
+    expect(await scheduler.confirm(ready), isFalse);
+    expect((await scheduler.status(end)).window, isNull);
+    final actions = await db.query('bedtime_audit', orderBy: 'id');
+    expect(actions.map((row) => row['action']), [
+      'request',
+      'cancel',
+      'request',
+      'confirm',
+    ]);
+    expect(actions.first['reason'], 'optional');
+    final nextWeek = now.add(const Duration(days: 7));
+    await scheduler.request(nextWeek);
+    expect(
+      (await scheduler.status(end.add(const Duration(days: 7)))).confirmAt,
+      isNull,
+    );
+    expect(await db.query('bedtime_pending'), isEmpty);
+  });
+
+  test(
+    'start anchor and safety exit never release the daily app quota',
+    () async {
+      final now = DateTime(2026, 12, 4, 23, 45);
+      await scheduler.configure(
+        enabled: true,
+        rules: {DateTime.friday: BedtimeScheduler.example},
+        anchor: CoolingAnchor.start,
+      );
+      await scheduler.setTarget('game', managed: true);
+      final usage = UsageStore(db);
+      await usage.initialize();
+      await usage.savePool('daily', '游戏', 0, 0);
+      await usage.manage('game', '游戏', 'daily', now);
+      expect(await scheduler.request(now), DateTime(2026, 12, 4, 23, 40));
+      expect((await scheduler.status(now)).released, isFalse);
+      expect(await scheduler.confirm(now), isTrue);
+      expect(await usage.exhaustedPool('game', now), isNotNull);
+      final next = now.add(const Duration(days: 7));
+      await usage.overrideToday('daily', next);
+      expect(await scheduler.restricts('game', next, eligible: true), isTrue);
+      expect(await scheduler.safetyExit(next), isTrue);
+      expect(await scheduler.restricts('game', next, eligible: true), isFalse);
+      expect(
+        (await db.query(
+          'bedtime_release',
+          where: 'mode=?',
+          whereArgs: ['safety_exit'],
+        )),
+        hasLength(1),
+      );
+    },
+  );
+}

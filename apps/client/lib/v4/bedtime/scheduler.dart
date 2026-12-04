@@ -1,0 +1,315 @@
+import 'package:sqflite_common/sqlite_api.dart';
+
+enum CoolingAnchor { request, start }
+
+typedef BedtimeRule = ({int startMinute, int endMinute});
+typedef BedtimeWindow = ({String key, DateTime starts, DateTime ends});
+typedef BedtimeStatus = ({
+  BedtimeWindow? window,
+  bool released,
+  DateTime? confirmAt,
+});
+
+class BedtimeScheduler {
+  const BedtimeScheduler(this.db);
+  final Database db;
+  static const example = (startMinute: 23 * 60 + 30, endMinute: 7 * 60 + 30);
+
+  Future<void> initialize() => db.transaction((tx) async {
+    await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_settings (
+      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,
+      lead INTEGER NOT NULL DEFAULT 15, cooling INTEGER NOT NULL DEFAULT 10,
+      anchor TEXT NOT NULL DEFAULT 'request')''');
+    await tx.execute('INSERT OR IGNORE INTO bedtime_settings(id) VALUES(1)');
+    await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_rule (
+      weekday INTEGER PRIMARY KEY, start_minute INTEGER NOT NULL,
+      end_minute INTEGER NOT NULL)''');
+    await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_rest (
+      date TEXT PRIMARY KEY)''');
+    await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_target (
+      app TEXT PRIMARY KEY, exempt INTEGER NOT NULL DEFAULT 0)''');
+    await tx.execute(
+      '''CREATE TABLE IF NOT EXISTS bedtime_pending (
+      session TEXT PRIMARY KEY, asked INTEGER NOT NULL, ready INTEGER NOT NULL)''',
+    );
+    await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_release (
+      session TEXT PRIMARY KEY, mode TEXT NOT NULL)''');
+    await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_audit (
+      id INTEGER PRIMARY KEY, session TEXT NOT NULL, action TEXT NOT NULL,
+      recorded INTEGER NOT NULL, reason TEXT)''');
+  });
+
+  Future<void> configure({
+    required bool enabled,
+    required Map<int, BedtimeRule> rules,
+    int remindMinutes = 15,
+    int coolingMinutes = 10,
+    CoolingAnchor anchor = CoolingAnchor.request,
+  }) async {
+    if ((enabled && rules.isEmpty) ||
+        remindMinutes < 0 ||
+        remindMinutes > 1440 ||
+        coolingMinutes < 0 ||
+        coolingMinutes > 1440 ||
+        rules.entries.any(
+          (row) =>
+              row.key < 1 ||
+              row.key > 7 ||
+              row.value.startMinute < 0 ||
+              row.value.startMinute > 1439 ||
+              row.value.endMinute < 0 ||
+              row.value.endMinute > 1439 ||
+              row.value.startMinute == row.value.endMinute,
+        )) {
+      throw const FormatException('作息时段或提醒、冷静期时长无效。');
+    }
+    await db.transaction((tx) async {
+      final previous = (await tx.query('bedtime_settings')).single;
+      if (!enabled ||
+          previous['cooling'] != coolingMinutes ||
+          previous['anchor'] != anchor.name) {
+        await tx.delete('bedtime_pending');
+      }
+      await tx.update('bedtime_settings', {
+        'enabled': enabled ? 1 : 0,
+        'lead': remindMinutes,
+        'cooling': coolingMinutes,
+        'anchor': anchor.name,
+      }, where: 'id=1');
+      await tx.delete('bedtime_rule');
+      for (final rule in rules.entries) {
+        await tx.insert('bedtime_rule', {
+          'weekday': rule.key,
+          'start_minute': rule.value.startMinute,
+          'end_minute': rule.value.endMinute,
+        });
+      }
+    });
+  }
+
+  static String dayKey(DateTime date) =>
+      date.toIso8601String().split('T').first;
+
+  Future<void> setRestDay(DateTime date, bool rest) async {
+    final key = dayKey(date.toLocal());
+    if (rest) {
+      await db.insert('bedtime_rest', {
+        'date': key,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    } else {
+      await db.delete('bedtime_rest', where: 'date=?', whereArgs: [key]);
+    }
+  }
+
+  Future<void> setTarget(
+    String app, {
+    required bool managed,
+    bool exempt = false,
+  }) async {
+    if (app.trim().isEmpty) throw const FormatException('请选择有效的娱乐应用。');
+    if (managed || exempt) {
+      await db.insert('bedtime_target', {
+        'app': app,
+        'exempt': exempt ? 1 : 0,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    } else {
+      await db.delete('bedtime_target', where: 'app=?', whereArgs: [app]);
+    }
+  }
+
+  static BedtimeWindow windowFor(DateTime day, BedtimeRule rule) {
+    final starts = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      rule.startMinute ~/ 60,
+      rule.startMinute % 60,
+    );
+    final overnight = rule.endMinute < rule.startMinute;
+    final ends = DateTime(
+      day.year,
+      day.month,
+      day.day + (overnight ? 1 : 0),
+      rule.endMinute ~/ 60,
+      rule.endMinute % 60,
+    );
+    return (
+      key: '${dayKey(day)}:${rule.startMinute}:${rule.endMinute}',
+      starts: starts,
+      ends: ends,
+    );
+  }
+
+  Future<({BedtimeWindow? window, Map<String, Object?> settings})> _active(
+    DatabaseExecutor tx,
+    DateTime local,
+  ) async {
+    final settings = (await tx.query('bedtime_settings')).single;
+    if (settings['enabled'] == 1) {
+      final rules = {
+        for (final row in await tx.query('bedtime_rule'))
+          row['weekday']: (
+            startMinute: row['start_minute'] as int,
+            endMinute: row['end_minute'] as int,
+          ),
+      };
+      final dates = [
+        for (final offset in [0, -1])
+          DateTime(local.year, local.month, local.day + offset),
+      ];
+      final rests = (await tx.query(
+        'bedtime_rest',
+        where: 'date IN (?,?)',
+        whereArgs: dates.map(dayKey).toList(),
+      )).map((row) => row['date']).toSet();
+      for (final day in dates) {
+        final rule = rules[day.weekday];
+        if (rule == null || rests.contains(dayKey(day))) continue;
+        final period = windowFor(day, rule);
+        if (!local.isBefore(period.starts) && local.isBefore(period.ends)) {
+          return (window: period, settings: settings);
+        }
+      }
+    }
+    return (window: null, settings: settings);
+  }
+
+  Future<BedtimeStatus> _status(Transaction tx, BedtimeWindow? period) async {
+    if (period == null) {
+      await tx.delete('bedtime_pending');
+      return (window: null, released: false, confirmAt: null);
+    }
+    await tx.delete(
+      'bedtime_pending',
+      where: 'session<>?',
+      whereArgs: [period.key],
+    );
+    final released = await tx.query(
+      'bedtime_release',
+      where: 'session=?',
+      whereArgs: [period.key],
+    );
+    final pending = await tx.query(
+      'bedtime_pending',
+      where: 'session=?',
+      whereArgs: [period.key],
+    );
+    final ready = pending.firstOrNull?['ready'] as int?;
+    return (
+      window: period,
+      released: released.isNotEmpty,
+      confirmAt: ready == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(ready),
+    );
+  }
+
+  Future<BedtimeStatus> status(DateTime now) => db.transaction((tx) async {
+    final active = await _active(tx, now.toLocal());
+    return _status(tx, active.window);
+  });
+
+  Future<bool> restricts(
+    String app,
+    DateTime now, {
+    required bool eligible,
+  }) async {
+    if (!eligible) return false;
+    return db.transaction((tx) async {
+      final active = await _active(tx, now.toLocal());
+      final state = await _status(tx, active.window);
+      if (state.window == null || state.released) return false;
+      final targets = await tx.query(
+        'bedtime_target',
+        where: 'app=? AND exempt=0',
+        whereArgs: [app],
+      );
+      return targets.isNotEmpty;
+    });
+  }
+
+  Future<DateTime?> request(DateTime now, {String? reason}) =>
+      db.transaction((tx) async {
+        if (reason != null && reason.length > 1000) {
+          throw const FormatException('原因最多 1000 字。');
+        }
+        final active = await _active(tx, now.toLocal());
+        final state = await _status(tx, active.window);
+        final period = state.window;
+        if (period == null || state.released) return null;
+        if (state.confirmAt != null) return state.confirmAt;
+        final anchor = active.settings['anchor'] == CoolingAnchor.start.name
+            ? period.starts
+            : now;
+        final ready = anchor.add(
+          Duration(minutes: active.settings['cooling'] as int),
+        );
+        await tx.insert('bedtime_pending', {
+          'session': period.key,
+          'asked': now.millisecondsSinceEpoch,
+          'ready': ready.millisecondsSinceEpoch,
+        });
+        await _audit(tx, period.key, 'request', now, reason: reason?.trim());
+        return ready;
+      });
+
+  Future<bool> cancel(DateTime now) => db.transaction((tx) async {
+    final active = await _active(tx, now.toLocal());
+    final state = await _status(tx, active.window);
+    if (state.window == null || state.confirmAt == null) return false;
+    await tx.delete(
+      'bedtime_pending',
+      where: 'session=?',
+      whereArgs: [state.window!.key],
+    );
+    await _audit(tx, state.window!.key, 'cancel', now);
+    return true;
+  });
+
+  Future<bool> confirm(DateTime now) => _release(now, emergency: false);
+  Future<bool> safetyExit(DateTime now) => _release(now, emergency: true);
+
+  Future<bool> _release(
+    DateTime now, {
+    required bool emergency,
+  }) => db.transaction((tx) async {
+    final active = await _active(tx, now.toLocal());
+    final state = await _status(tx, active.window);
+    final window = state.window;
+    if (window == null || state.released) return false;
+    if (!emergency) {
+      final ready = state.confirmAt;
+      if (ready == null || now.isBefore(ready)) return false;
+      final pending = (await tx.query(
+        'bedtime_pending',
+        where: 'session=?',
+        whereArgs: [window.key],
+      )).single;
+      if (now.millisecondsSinceEpoch < (pending['asked'] as int)) return false;
+    }
+    final mode = emergency ? 'safety_exit' : 'confirm';
+    await tx.insert('bedtime_release', {'session': window.key, 'mode': mode});
+    await tx.delete(
+      'bedtime_pending',
+      where: 'session=?',
+      whereArgs: [window.key],
+    );
+    await _audit(tx, window.key, mode, now);
+    return true;
+  });
+
+  Future<void> _audit(
+    DatabaseExecutor tx,
+    String session,
+    String action,
+    DateTime date, {
+    String? reason,
+  }) async {
+    await tx.insert('bedtime_audit', {
+      'session': session,
+      'action': action,
+      'recorded': date.millisecondsSinceEpoch,
+      'reason': reason,
+    });
+  }
+}

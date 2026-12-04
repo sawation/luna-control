@@ -8,11 +8,13 @@
 | `apps/client/lib/v4/local_backup.dart` | 普通数据的加密备份和空白工作区恢复 |
 | `apps/client/lib/v4/siwc/` | ChatGPT OAuth 协议、原生连接与设置 |
 | `apps/client/lib/v4/chat/` | 对话、人格、记忆和提醒 |
+| `apps/client/lib/v4/rp/` | 本地角色风格、示例库和 Character Card 解析 |
+| `apps/client/lib/v4/bedtime/` | 作息规则、冷静期、解除日志及晚安话资料预览 |
 | `apps/client/lib/v4/tasks/` | 任务、证明、奖励与虚拟计时 |
 | `apps/client/lib/v4/vault/` | 加密献礼、去重、抽取与图库备份 |
 | `apps/client/lib/v4/usage/` | 本机额度、审批、记录和 Windows 采样 |
 | `apps/client/lib/v4/usage/time_review.dart` | 应用时间审批资料预览与回复格式校验 |
-| `apps/client/lib/v4/day_summary.dart` | 跨日后的本地任务、积分和娱乐用量总结 |
+| `apps/client/lib/v4/day_summary.dart` | 跨日后的任务、积分、娱乐用量和可选作息汇总 |
 | `apps/client/lib/v4/local_exchange.dart` | 跨设备加密文字记忆和题库的增量合并 |
 | `apps/client/android/app/src/main/` | Android 系统使用事件和截图保护 |
 | `apps/client/windows/runner/` | Windows 窗口采样、原生桥接和保护 |

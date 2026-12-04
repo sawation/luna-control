@@ -1,10 +1,10 @@
 {
   "current_stage": 6,
-  "current_task": "Implement persisted Bedtime Scheduler and independent RP Engine; preserve existing V4 delivery work",
+  "current_task": "Native installation and live provider acceptance remain open after verified offline RP and bedtime delivery",
   "stage_status": {
     "2": "offline_startup_verified_siwc_protocol_tested_live_account_pending",
-    "3": "local_core_with_android_alarms_and_windows_tray_native_validation_pending",
-    "4": "local_core_and_selected_native_limits_implemented_windows_enforcement_partial",
+    "3": "local_persona_and_rp_tested_live_model_comparisons_pending",
+    "4": "local_bedtime_and_android_game_overlay_windows_soft_notice_native_acceptance_pending",
     "5": "simulated_ble_verified_physical_pending",
     "6": "browser_automated_and_android_component_tests_verified_installers_pending"
   },
@@ -47,7 +47,12 @@
     "Owner-selected V1 chat attachment migration with archive validation and idempotence",
     "Persisted offline bedtime schedule, scoped overrides and two-mode cooling engine tested",
     "Independent roleplay modes, editable bundled Skill, explicit feedback/examples and bounded V2/V3 JSON & PNG interoperability in chat",
-    "Per-device bedtime settings UI, Android game-only low-stimulation overlay, Windows independent soft notice and opt-in cached goodnight fallback"
+    "Per-device bedtime settings UI, Android game-only low-stimulation overlay, Windows independent soft notice and opt-in cached goodnight fallback",
+    "Model-scoped local roleplay style and encrypted restoration of preferences, feedback and approved examples",
+    "Per-request goodnight field choices and bounded text preview with local failure fallback",
+    "Independent safety exit during optional generation, expired cooling cleanup and top-positioned Android exit action",
+    "Private local artwork and optional audit counts for bedtime, excluding voluntary reasons",
+    "Chromium offline product smoke tests at 390/1280 including real V2 character-card import/export and bedtime configuration; verified screenshot capture"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -56,8 +61,8 @@
     "Complete Windows enforcement and scheduled delivery when the process is closed",
     "Migrate old media; finish listening playback and formal mock exams, AI summaries and device sync",
     "Build Android APK and Windows EXE; run MIUI, physical BLE and display protection checks",
-    "Implement Stage 3 RP Engine per BEDTIME_AND_RP_ACCEPTANCE.md",
-    "Implement Stage 4 Bedtime Lock and both cooling periods per BEDTIME_AND_RP_ACCEPTANCE.md"
+    "Validate authorized RP comparisons, finish supported Grok model settings and review additional character-card metadata interoperability",
+    "Validate Android MIUI and Windows bedtime after suspend/restart and permission loss; implement Windows native fullscreen and protected non-game entertainment where safely supported"
   ],
   "blockers": [
     "Android Gradle dependency transform ran out of cloud disk; direct Flutter Maven returned HTTP 403",
@@ -68,8 +73,8 @@
   "test_results": {
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
-    "flutter_test": "31 tests passed before legacy media and new Bedtime/RP work; four focused legacy/startup tests then passed",
-    "web_release": "Latest recap commit built and passed 390/1280 offline Chromium; desktop validates N1, quota preview and chart; three genuine screenshots written",
+    "flutter_test": "42 tests passed on fd353e3; 13 focused task/usage/bedtime tests independently passed in America/New_York",
+    "web_release": "fd353e3 Web build passed. Chromium 390/1280 passed with external requests blocked, including desktop bedtime setup, V2 card import/export round trip and encrypted learning exchange.",
     "android_timeline": "Java synthetic events passed with javac 21",
     "android_apk": "Gradle after NDK extraction exhausted disk in BLE dependency transform, and in secure-storage dependency transform after cleanup and single-worker retry; V4 artifact absent",
     "real_ai": "not run",
@@ -85,12 +90,14 @@
     "reminder_boundaries": "Java clock/timezone/DST tests passed, Android Kotlin source compiled, Windows tray handler cross-compiled and six focused Flutter notification/monitor tests passed",
     "legacy_media": "Four targeted tests passed for media migration, original bytes, local date/sender, excluding retracted records and offline startup",
     "bedtime_core": "Three SQLite tests passed (America/New_York), including actual database reopen, independent daily quotas, weekday and overnight boundaries, exceptions, safety exit and explicit second confirmation",
-    "rp_offline": "8 focused tests passed with no real inference: fixed Chinese scenes, permission envelope, relevant style examples and bounded card round trips",
-    "bedtime_platform": "11 focused Flutter tests passed; Android Kotlin bridge compiled with app sources. Real Android/MIUI / Windows behavior and live provider use pending"
+    "rp_offline": "9 focused tests covered RP, bedtime data consent, backup interoperability and fixed Chinese context without real inference",
+    "bedtime_platform": "Current Kotlin sources compiled and Java synthetic timeline and reminder calendar passed. Physical Android/Windows testing pending.",
+    "bedtime_recap": "Verified opt-in, local quota day cutoff, and exclusion of voluntary reasons; no live provider calls",
+    "cloud_runtime": "No paid services, public releases, live provider requests or real BLE operations used"
   },
-  "last_commit": "d0c5331609cdc381c85a9de899d052c8a2946417",
-  "next_action": "Implement deterministic local bedtime schedule and cooling period state first, then independent local RP modules and platform/UI integration. See BEDTIME_AND_RP_ACCEPTANCE.md and existing real-device build blockers.",
-  "updated_at": "2026-12-04T05:58:36+00:00",
+  "last_commit": "fd353e35be3c973705cc90947857cc2f680ebc1d",
+  "next_action": "Continue remaining platform and workflow gaps in IMPLEMENTATION_STATUS.md and BEDTIME_AND_RP_ACCEPTANCE.md. Android full build needs an authorized host with disk and Flutter Maven access; Windows packaging needs a Windows host. Owner OAuth and real hardware runs use AI_PROVIDERS.md and PLATFORM_TESTS.md.",
+  "updated_at": "2026-12-04T06:17:41Z",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",
@@ -164,25 +171,23 @@
   "stage_additions": {
     "3": {
       "rp_engine": {
-        "status": "local_roleplay_card_feedback_ui_tested_real_model_and_per_model_configuration_pending",
+        "status": "local_roleplay_and_model_notes_backup_tested_live_models_pending",
         "spec": "docs/BEDTIME_AND_RP_ACCEPTANCE.md",
         "bundled_skill": "apps/client/assets/rp/SKILL.md",
         "pending": [
-          "Six RP modules and editable Skill/Character Card V2/V3 import/export with bounded JSON and PNG parsing",
-          "Per-persona and per-mode prompt assembly, relevant memories and explicitly approved style examples; provider capability gating; one inference",
-          "Feedback, regenerate/edit, local style library and a fixed Chinese comparison suite"
+          "Owner-authorized real-model comparisons on the seven fixed Chinese scenarios",
+          "Grok model style controls after client eligibility; additional official sampling capabilities only when exposed"
         ]
       }
     },
     "4": {
       "bedtime_lock": {
-        "status": "local_ui_android_overlay_windows_soft_notice_implemented_native_acceptance_pending",
+        "status": "local_schedule_and_recap_tested_android_game_overlay_windows_soft_notice_native_acceptance_pending",
         "spec": "docs/BEDTIME_AND_RP_ACCEPTANCE.md",
         "pending": [
-          "Opt-in local persistent weekday/weekend schedule, exceptions, protected exemptions, independent quota and bedtime decisions",
-          "Two cooling-period anchors, cancellation, explicit second confirmation, persistent audit and immediate independent escape",
-          "Android/MIUI and Windows enforcement, notification, permission health, night UI, cached/template goodnight and model opt-in",
-          "Offline calendar, capability, safety, coexistence and owner-operated platform acceptance"
+          "Windows fullscreen and supported Android non-game entertainment with protected essential functions",
+          "MIUI and Windows native acceptance for restart, sleep, permission revocation, time zones and independent overrides",
+          "Live authorized goodnight inference without paid fallback"
         ]
       }
     }

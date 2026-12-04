@@ -4,8 +4,8 @@
 | --- | --- |
 | 第一阶段后端兼容 | `.venv/bin/python -m pytest -q backend/tests`，5 项通过。 |
 | Flutter 静态分析 | Flutter 3.50.1 / Dart 3.14，`flutter analyze --no-pub` 无问题。 |
-| Flutter 自动化 | `flutter test --no-pub` 28 项通过。覆盖本地启动、聊天和人格、计时和任务奖励、应用配额账本、图库和普通加密备份、SIWC 协议及模拟 BLE。本轮另验证旧审核和积分的重复迁移、图库删除候选、Windows 额度提醒与手动解除模拟、N1 模拟练习的事务评分和跨日统计、时间审批资料范围和模拟分片回复的防重复校验、本地日结遵从自定义重置时间并在重启后去重。 |
-| 浏览器端到端 | `flutter build web --no-pub --no-web-resources-cdn` 成功。Chromium 禁止所有外部请求后，在 390 / 1280 像素分别打开本地首页、查看任务与备份入口并接入模拟设备，显示 78% 电量。桌面尺寸完成 N1 题库导入、提交和订正，创建时间池并查看用量图，提交额外时间申请，打开手动 AI 审批预览后取消，奖励仍为 0。 |
+| Flutter 自动化 | `flutter test --no-pub --reporter expanded` 42 项通过。覆盖本地启动、人格角色、作息时段和冷静期、权限边界、晚安话资料选择、离线计时和任务奖励、应用配额账本、图库和普通加密备份、SIWC 协议及模拟 BLE。在 `America/New_York` 下另跑了 13 项任务、用量和作息测试。 |
+| 浏览器端到端 | `flutter build web --no-pub --no-web-resources-cdn` 成功。Chromium 禁止所有外部请求后，在 390 / 1280 像素分别打开本地首页、查看任务和备份入口并接入模拟设备，显示 78% 电量。桌面尺寸完成 N1 题库导入及订正、时间池和用量图、额外时间审批预览、工作日作息实例、角色卡导入采用与导出验证，以及加密学习资料交换。 |
 | Android 前台事件算法 | 用 JDK 21 和 `scripts/test-android-timeline.sh` 运行 Java 构造事件，通过锁屏、屏幕关闭、后台事件、暂停和关机验证。UsageStatsManager 的实体设备验证待做。 |
 | Android 原生组件编译 | 项目 Kotlin 源码使用 Android SDK 36 和 Flutter 3.50.1 Android embedding 通过编译，资源通过 `aapt2 compile`。NDK r28b 另行构建 JNI 依赖并确认产物为 Android ARM64 ELF。 |
 | Android APK | Gradle 越过 NDK 解压后，在 `:bluetooth_low_energy_android` 转换依赖时耗尽云端磁盘。回收生成缓存并用单 worker 重试后，仍在 `:flutter_secure_storage` 的依赖转换写满磁盘。独立探测的官方 Flutter Maven 返回 HTTP 403。本轮未生成 V4 APK。仓库提供 `scripts/build-android-arm64.sh`。 |
@@ -23,10 +23,11 @@
 
 ## 浏览器复现
 
-从 `apps/client` 运行 `flutter build web --no-web-resources-cdn`。启动本地静态文件服务器 `python3 -m http.server 7357 --bind 127.0.0.1 --directory apps/client/build/web`，该命令从仓库根目录运行。准备 Playwright 与 Chromium 后执行 `node scripts/smoke-web.cjs`。脚本会将 390 和 1280 像素的首页截图及桌面用量页面截图保存到 `.local`。
+从 `apps/client` 运行 `flutter build web --no-web-resources-cdn`。启动本地静态文件服务器 `python3 -m http.server 7357 --bind 127.0.0.1 --directory apps/client/build/web`，该命令从仓库根目录运行。准备 Playwright 与 Chromium 后执行 `node scripts/smoke-web.cjs`。脚本会将 390 和 1280 像素的首页以及桌面用量、作息、角色对话截图保存到 `.local`。
 
 ## 新增作息及角色模块
 
 - 作息核心的 3 个 SQLite 测试通过，包含 `America/New_York` 本地时区、跨午夜、工作日/周末、临休和安全应用排除、真正关闭并重开数据库、两类冷静期、取消、边界、独立安全退出及与每日额度互不解除。
 - 角色对话与既有聊天的 8 项自动化通过。覆盖固定中文场景的开关、受限 JSON 文本组装、明确认可的示例按场景检索、消息删除时撤除示例、V2/V3 JSON 与 PNG 互通、过大/嵌套和截断的拒绝。未用外部真实模型对比。
 - 平台接入后的 11 项聚焦测试通过，覆盖 Windows 在日用量关闭时仍可以触发作息提示、切换焦点后解除、提前提醒去重及未授权时零模型调用、错误或额度不足时保留缓存。Android Kotlin 单独编译通过。Windows 及 MIUI 实机行为待验证。
+- 安全退出位置调整后的 Kotlin 源码重新编译通过。验证了普通备份还原角色和用户风格、旧备份的默认状态，按模型隔离风格，以及日结默认不含作息次数。开启后按额度日统计，且不会纳入自愿填写的理由。

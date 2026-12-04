@@ -46,7 +46,8 @@ async function smoke(browser, width) {
       });
       await page.getByText('新增 2 道题。', { exact: true }).waitFor();
       await page.getByText('N1 模拟练习', { exact: true }).click({ force: true });
-      await page.getByRole('textbox', { name: /第 1 题答案/ }).fill('一');
+      await page.getByRole('textbox', { name: /第 1 题答案/ }).click();
+      await page.keyboard.insertText('一');
       await page.getByText('提交并评分', { exact: true }).click({ force: true });
       await page.getByText('参考答案：二', { exact: false }).waitFor();
       await page.getByText('关闭', { exact: true }).click({ force: true });
@@ -85,10 +86,50 @@ async function smoke(browser, width) {
       await preview.getByRole('button', { name: '取消' }).click();
       await reviewButton.waitFor();
       assert.match(await pool.ariaSnapshot(), /奖励 0/);
+
+      await page.getByRole('button', { name: '作息限制', exact: true }).click();
+      const bedtimeSwitch = page.getByRole('switch', { name: '启用本机作息' });
+      await bedtimeSwitch.waitFor();
+      assert.equal(await bedtimeSwitch.getAttribute('aria-checked'), 'false');
+      await page.getByRole('button', { name: '填入工作日示例' }).click();
+      await page.getByRole('button', { name: '星期一 23:30 – 07:30' }).waitFor();
+      await page.screenshot({ path: resolve(screenshotDir, `v4-bedtime-${width}.png`) });
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+      await page.getByRole('tab', { name: '聊天' }).click({ force: true });
+      await page.getByRole('button', { name: '角色对话设置' }).click();
+      await page.getByRole('switch', { name: '启用 RP Engine' }).waitFor();
+      const [cardPicker] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.getByRole('button', { name: '导入角色卡 JSON / PNG' }).click({ force: true }),
+      ]);
+      await cardPicker.setFiles({
+        name: 'luna-character.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({
+          spec: 'chara_card_v2',
+          spec_version: '2.0',
+          data: { name: '离线验收角色', description: '一个喜欢讨论天文学的角色' },
+        })),
+      });
+      const cardDialog = page.getByRole('alertdialog');
+      await cardDialog.getByText('导入本地人物', { exact: true }).waitFor();
+      await cardDialog.getByRole('button', { name: '导入并采用' }).click();
+      await cardDialog.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'Show menu', exact: true }).click();
+      const [cardDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('menuitem', { name: 'V2 JSON' }).click(),
+      ]);
+      const exportedCard = JSON.parse(await readFile(await cardDownload.path(), 'utf8'));
+      await cardDownload.delete();
+      assert.equal(exportedCard.data.name, '离线验收角色');
+      await page.screenshot({ path: resolve(screenshotDir, `v4-roleplay-${width}.png`) });
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
     }
     await page.getByRole('tab', { name: '首页' }).click({ force: true });
     await page.getByText('管理本地数据').click({ force: true });
-    await page.getByText('导入旧版 JSON').waitFor();
+    await page.getByRole('button', { name: '导入旧版 JSON', exact: true }).waitFor();
     await page.getByText('保存加密备份', { exact: true }).waitFor();
     if (width >= 780) {
       const password = 'offline learning exchange fixture';
@@ -129,8 +170,11 @@ async function smoke(browser, width) {
     await page.getByText('电量 78%', { exact: true }).waitFor();
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
-    const extra = width >= 780 ? ', N1 scoring, usage charts, manual AI time-review preview and encrypted learning exchange' : '';
+    const extra = width >= 780 ? ', N1 scoring, usage charts, AI review preview, bedtime schedule, character card import and encrypted learning exchange' : '';
     console.log(`PASS ${width}px: local home, task list, backup controls, simulated BLE${extra} without external requests`);
+  } catch (error) {
+    console.error((await page.locator('body').ariaSnapshot()).slice(0, 5000));
+    throw error;
   } finally {
     await page.close();
   }

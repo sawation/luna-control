@@ -13,3 +13,5 @@ V4 使用 `luna_v4.sqlite`。第一阶段的客户端缓存和 FastAPI 数据保
 作息控制使用本机每周日程、冷静期与解除台账。每日额度和作息分别决定是否提醒及是否解除。晚安话经用户按次确认后生成并缓存，定时和安全退出由本地计算。用户可选择将普通解除申请和解除次数加入本地日结。
 
 Windows 作息面板仅在当前选定娱乐窗口的可用区域显示，接受本地调度的短期续期。失去焦点、进入安全桌面、时段结束或续期停止时收起。原生安全退出先移除面板，再交 SQLite 核对所选应用、时段及白名单状态。Windows 前台采样和窗口定位使用系统公开接口。 [Windows 前台窗口](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getforegroundwindow) · [Windows 窗口定位](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos)
+
+Android 作息继续使用现有无障碍服务以及已授予的使用情况访问。需要当前窗口事件对应已声明活动，并与唯一的本机活动恢复记录一致。第三方音频和视频使用不获取输入焦点的顶部面板，保留系统栏。前台证据不足、权限失效、结束时间到达或续期中断时放行。安全退出先清除当前提示，再写入本次作息解除。 [Android 应用分类](https://developer.android.com/reference/android/content/pm/ApplicationInfo#CATEGORY_VIDEO) · [Android 使用事件](https://developer.android.com/reference/android/app/usage/UsageEvents.Event#ACTIVITY_RESUMED)

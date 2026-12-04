@@ -105,9 +105,9 @@
     "n1_listening": "Chromium ran the real TasksPage flow with a local synthetic WAV, confirmed media time advancing only after Play, stopped at exit, rejected an invalid replacement, reopened with the stored clip and graded locally. Native channel widget simulation and the encrypted 2.2 MB PCM backup round trip passed. Old backups without the audio table restore. Text learning exchange contains no audio. Android SDK 31 playback class and SDK 36 runner Kotlin compiled. Windows x64 COFF bridge compiled; native playback, Windows linking and MIUI remain unverified.",
     "n1_formal_exam": "Flutter tests passed for fixed section order (language knowledge, reading, listening), resume of answers and attached PCM clips after reopen, one-time local scoring, a second sitting counted separately, listening stop when leaving the item or the exam, 390 and 1280 logical-pixel layouts, encrypted restore of an in-progress paper, and old backups without exam tables. Text learning exchange contained no draft answers or WAV bytes. Chromium product smoke was not re-run. Android and Windows native playback, file pickers, and other codecs were not verified."
   },
-  "last_commit": "0ca35b11dc45d14d7b51777459603905f6f12092",
+  "last_commit": "eca5c4407525249b63892cd5ab60d1c8245e09e9",
   "next_action": "Run the offline N1 listening acceptance steps in docs/PLATFORM_TESTS.md on Android and Windows when test hosts are available, including the formal mock listening section. Keep Grok authorization deferred. Continue with remaining media migration in the next independent software task. Other audio codecs remain unimplemented.",
-  "updated_at": "2026-12-04T12:04:15Z",
+  "updated_at": "2026-12-04T12:04:50Z",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

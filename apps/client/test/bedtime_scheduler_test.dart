@@ -1,9 +1,28 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/bedtime/goodnight.dart';
 import 'package:luna_control/v4/bedtime/scheduler.dart';
+import 'package:luna_control/v4/providers.dart';
 import 'package:luna_control/v4/usage/store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _LocalGoodnightFixture extends AIProvider {
+  int calls = 0;
+  bool fails = false;
+  @override
+  String get id => 'fixture';
+  @override
+  String get name => '本地测试';
+  @override
+  String get status => 'offline';
+  @override
+  Stream<String> streamReply(AIRequest request) async* {
+    calls++;
+    if (fails) throw const ProviderError('暂时无额度');
+    yield '好了，今天先休息。';
+  }
+}
 
 void main() {
   sqfliteFfiInit();
@@ -26,6 +45,61 @@ void main() {
   tearDown(() async {
     await db.close();
     await directory.delete(recursive: true);
+  });
+
+  test('anticipation is deduplicated and goodnight fallback never invokes without consent', () async {
+    final friday = DateTime(2026, 12, 4, 23, 15);
+    await scheduler.configure(
+      enabled: true,
+      remindMinutes: 15,
+      rules: {DateTime.friday: BedtimeScheduler.example},
+    );
+    expect(
+      await scheduler.takeWarning(friday.subtract(const Duration(seconds: 1))),
+      isNull,
+    );
+    final window = (await scheduler.takeWarning(friday))!;
+    expect(
+      await scheduler.takeWarning(friday.add(const Duration(minutes: 1))),
+      isNull,
+    );
+    final fixture = _LocalGoodnightFixture();
+    final request = AIRequest(message: '合成的晚安资料');
+    expect(await cacheGoodnight(scheduler, window, fixture, request), isFalse);
+    expect(fixture.calls, 0);
+    expect(await scheduler.goodnight(window), BedtimeScheduler.localGoodnight);
+    fixture.fails = true;
+    expect(
+      await cacheGoodnight(
+        scheduler,
+        window,
+        fixture,
+        request.approvedForTransfer(),
+      ),
+      isFalse,
+    );
+    expect(await scheduler.goodnight(window), BedtimeScheduler.localGoodnight);
+    fixture.fails = false;
+    expect(
+      await cacheGoodnight(
+        scheduler,
+        window,
+        fixture,
+        request.approvedForTransfer(),
+      ),
+      isTrue,
+    );
+    fixture.fails = true;
+    expect(
+      await cacheGoodnight(
+        scheduler,
+        window,
+        fixture,
+        request.approvedForTransfer(),
+      ),
+      isFalse,
+    );
+    expect(await scheduler.goodnight(window), '好了，今天先休息。');
   });
 
   test(

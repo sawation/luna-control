@@ -58,4 +58,11 @@ class PlatformReminders {
       });
     }
   }
+
+  Future<void> showBedtime(String body) async {
+    if (!await enabled()) return;
+    await _channel.invokeMethod<void>(android ? 'showBedtime' : 'show', {
+      'title': 'Luna Control', 'body': body, 'kind': 'bedtime',
+    });
+  }
 }

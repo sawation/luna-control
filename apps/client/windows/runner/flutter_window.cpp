@@ -103,7 +103,7 @@ bool FlutterWindow::OnCreate() {
           result->Error("notification", "Windows notification unavailable");
           return;
         }
-        tray_shows_reminder_ = notice_kind == nullptr || *notice_kind != "quota";
+        tray_shows_reminder_ = notice_kind == nullptr;
         result->Success();
       });
 

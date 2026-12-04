@@ -9,6 +9,13 @@ typedef BedtimeStatus = ({
   bool released,
   DateTime? confirmAt,
 });
+typedef BedtimeConfig = ({
+  bool enabled,
+  int remindMinutes,
+  int coolingMinutes,
+  CoolingAnchor anchor,
+  Map<int, BedtimeRule> rules,
+});
 
 class BedtimeScheduler {
   const BedtimeScheduler(this.db);
@@ -37,6 +44,8 @@ class BedtimeScheduler {
     await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_audit (
       id INTEGER PRIMARY KEY, session TEXT NOT NULL, action TEXT NOT NULL,
       recorded INTEGER NOT NULL, reason TEXT)''');
+    await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_note (
+      session TEXT PRIMARY KEY, body TEXT NOT NULL)''');
   });
 
   Future<void> configure({
@@ -85,6 +94,92 @@ class BedtimeScheduler {
         });
       }
     });
+  }
+
+  Future<BedtimeConfig> config() => db.transaction((tx) async {
+    final settings = (await tx.query('bedtime_settings')).single;
+    return (
+      enabled: settings['enabled'] == 1,
+      remindMinutes: settings['lead'] as int,
+      coolingMinutes: settings['cooling'] as int,
+      anchor: settings['anchor'] == 'start'
+          ? CoolingAnchor.start
+          : CoolingAnchor.request,
+      rules: await _rules(tx),
+    );
+  });
+
+  Future<Map<int, BedtimeRule>> _rules(DatabaseExecutor tx) async => {
+    for (final row in await tx.query('bedtime_rule'))
+      row['weekday'] as int: (
+        startMinute: row['start_minute'] as int,
+        endMinute: row['end_minute'] as int,
+      ),
+  };
+
+  Future<BedtimeWindow?> next(DateTime now) =>
+      db.transaction((tx) => _next(tx, now.toLocal()));
+
+  Future<BedtimeWindow?> _next(DatabaseExecutor tx, DateTime local) async {
+    final rules = await _rules(tx);
+    for (var offset = 0; offset <= 7; offset++) {
+      final day = DateTime(local.year, local.month, local.day + offset);
+      final rule = rules[day.weekday];
+      if (rule == null) continue;
+      final period = windowFor(day, rule);
+      if (!period.starts.isAfter(local)) continue;
+      final rests = await tx.query(
+        'bedtime_rest',
+        where: 'date=?',
+        whereArgs: [dayKey(day)],
+        limit: 1,
+      );
+      if (rests.isEmpty) return period;
+    }
+    return null;
+  }
+
+  Future<BedtimeWindow?> takeWarning(DateTime now) =>
+      db.transaction((tx) async {
+        final settings = (await tx.query('bedtime_settings')).single;
+        final lead = settings['lead'] as int;
+        if (settings['enabled'] != 1 || lead == 0) return null;
+        final upcoming = await _next(tx, now.toLocal());
+        if (upcoming == null ||
+            upcoming.starts.difference(now) > Duration(minutes: lead)) {
+          return null;
+        }
+        final sent = await tx.query(
+          'bedtime_audit',
+          where: 'session=? AND action=?',
+          whereArgs: [upcoming.key, 'warning'],
+          limit: 1,
+        );
+        if (sent.isNotEmpty) return null;
+        await _audit(tx, upcoming.key, 'warning', now);
+        return upcoming;
+      });
+
+  static const localGoodnight = '今天的事可以到这里。先休息，明天再接着来。';
+
+  Future<String> goodnight(BedtimeWindow window) async {
+    final rows = await db.query(
+      'bedtime_note',
+      where: 'session=?',
+      whereArgs: [window.key],
+    );
+    return rows.firstOrNull?['body'] as String? ?? localGoodnight;
+  }
+
+  Future<void> saveGoodnight(BedtimeWindow window, String body) async {
+    final text = body.trim();
+    if (text.isEmpty || text.length > 500) {
+      throw const FormatException('晚安话须为 1 至 500 字。');
+    }
+    await db.insert('bedtime_note', {
+      'session': window.key,
+      'body': text,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static String dayKey(DateTime date) =>
@@ -146,13 +241,7 @@ class BedtimeScheduler {
   ) async {
     final settings = (await tx.query('bedtime_settings')).single;
     if (settings['enabled'] == 1) {
-      final rules = {
-        for (final row in await tx.query('bedtime_rule'))
-          row['weekday']: (
-            startMinute: row['start_minute'] as int,
-            endMinute: row['end_minute'] as int,
-          ),
-      };
+      final rules = await _rules(tx);
       final dates = [
         for (final offset in [0, -1])
           DateTime(local.year, local.month, local.day + offset),
@@ -213,18 +302,24 @@ class BedtimeScheduler {
     String app,
     DateTime now, {
     required bool eligible,
+  }) async => await restrictsWindow(app, now, eligible: eligible) != null;
+
+  Future<BedtimeWindow?> restrictsWindow(
+    String app,
+    DateTime now, {
+    required bool eligible,
   }) async {
-    if (!eligible) return false;
+    if (!eligible) return null;
     return db.transaction((tx) async {
       final active = await _active(tx, now.toLocal());
       final state = await _status(tx, active.window);
-      if (state.window == null || state.released) return false;
+      if (state.window == null || state.released) return null;
       final targets = await tx.query(
         'bedtime_target',
         where: 'app=? AND exempt=0',
         whereArgs: [app],
       );
-      return targets.isNotEmpty;
+      return targets.isNotEmpty ? state.window : null;
     });
   }
 

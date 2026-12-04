@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../../ui.dart';
+import '../bedtime/page.dart';
 import '../chat/shared.dart';
 import '../chat/store.dart';
 import '../providers.dart';
@@ -407,6 +408,15 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
               FilledButton(
                 onPressed: busy ? null : () => perform(pool),
                 child: const Text('建立时间池'),
+              ),
+              OutlinedButton(
+                onPressed: busy ? null : () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => BedtimePage(
+                    db: widget.db, serviceAvailable: native && value.limitRunning && value.permission,
+                  )),
+                ),
+                child: const Text('作息限制'),
               ),
               OutlinedButton(
                 onPressed: busy ? null : () => perform(importReview),

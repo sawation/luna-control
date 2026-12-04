@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -19,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
 
 /** An opt-in front-window limit for games the user has explicitly selected. */
@@ -43,12 +46,36 @@ class UsageLimitService : AccessibilityService() {
     private var foreground: String? = null
     private var overlay: LinearLayout? = null
     private var displayed: Limit? = null
+    private var displayedBedtime: BedtimeLimits.Window? = null
+    private var bedtimeRemaining: TextView? = null
     private var busy = false
+    private var lastWarningCheck = -30000L
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private val tick = object : Runnable {
         override fun run() {
+            warnBeforeBedtime()
             refresh()
             if (running) handler.postDelayed(this, REFRESH_MS)
+        }
+    }
+
+    private fun warnBeforeBedtime() {
+        val clock = SystemClock.elapsedRealtime()
+        if (worker.isShutdown || clock - lastWarningCheck < 30000L ||
+            !PlatformReminders.enabled(this) || !PlatformReminders.allowed(this)) return
+        lastWarningCheck = clock
+        worker.execute {
+            try {
+                val message = SQLiteDatabase.openDatabase(getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READWRITE)
+                    .use { BedtimeLimits.takeWarning(it, System.currentTimeMillis()) }
+                if (message != null) handler.post {
+                    if (running && PlatformReminders.enabled(this)) {
+                        PlatformReminders.post(this, 7954, "Luna Control", message)
+                    }
+                }
+            } catch (_: Exception) {
+                // The schedule may not have been created on this device yet.
+            }
         }
     }
 
@@ -91,15 +118,25 @@ class UsageLimitService : AccessibilityService() {
         if (busy || worker.isShutdown) return
         busy = true
         worker.execute {
-            val limit = try {
-                readLimit(candidate)
+            val bedtime = try {
+                SQLiteDatabase.openDatabase(getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READONLY).use {
+                    BedtimeLimits.active(it, candidate, System.currentTimeMillis())
+                }
             } catch (_: Exception) {
                 null
             }
+            val limit = if (bedtime == null) try {
+                readLimit(candidate)
+            } catch (_: Exception) {
+                null
+            } else null
             handler.post {
                 busy = false
                 if (!running || candidate != foreground || !canCover(candidate)) {
                     hide()
+                } else if (bedtime != null) {
+                    if (displayedBedtime != bedtime) showBedtime(candidate, bedtime)
+                    bedtimeRemaining?.text = bedtimeTime(bedtime)
                 } else if (limit == null) {
                     hide()
                 } else if (displayed?.pool != limit.pool || displayed?.day != limit.day) {
@@ -107,6 +144,80 @@ class UsageLimitService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun bedtimeTime(window: BedtimeLimits.Window): String {
+        val ends = Instant.ofEpochMilli(window.endsAt).atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("HH:mm"))
+        val remaining = (window.endsAt - System.currentTimeMillis()).coerceAtLeast(0L) / 60000L
+        return "约剩 $remaining 分钟 · $ends 恢复"
+    }
+
+    private fun showBedtime(app: String, bedtime: BedtimeLimits.Window) {
+        hide()
+        val space = (24 * resources.displayMetrics.density).toInt()
+        val view = LinearLayout(this).apply {
+            setBackgroundColor(Color.rgb(24, 16, 34))
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(space, space, space, space)
+            isClickable = true
+            addView(TextView(context).apply {
+                text = "☾  今晚休息"
+                textSize = 26f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(240, 171, 252))
+            })
+            val timer = TextView(context).apply {
+                text = bedtimeTime(bedtime)
+                setTextColor(Color.rgb(245, 233, 255))
+                gravity = Gravity.CENTER
+                setPadding(0, space, 0, space)
+            }
+            bedtimeRemaining = timer
+            addView(timer)
+            addView(TextView(context).apply {
+                text = bedtime.note
+                setTextColor(Color.rgb(169, 154, 184))
+                gravity = Gravity.CENTER
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            if (bedtime.progress.isNotBlank()) addView(TextView(context).apply {
+                text = bedtime.progress
+                setTextColor(Color.rgb(169, 154, 184))
+                gravity = Gravity.CENTER
+            })
+            addView(Button(context).apply {
+                text = "查看作息与普通解除"
+                setOnClickListener { openBedtime() }
+            })
+            addView(Button(context).apply {
+                text = "立即安全退出作息"
+                setOnClickListener {
+                    hide()
+                    foreground = null
+                    if (!worker.isShutdown) worker.execute {
+                        try {
+                            SQLiteDatabase.openDatabase(getDatabasePath(DB).path, null, SQLiteDatabase.OPEN_READWRITE).use {
+                                BedtimeLimits.safetyExit(it, app, bedtime, System.currentTimeMillis())
+                            }
+                        } catch (_: Exception) {
+                            handler.post { if (running) openBedtime() }
+                        }
+                    }
+                }
+            })
+        }
+        if (showOverlay(view)) displayedBedtime = bedtime
+    }
+
+    private fun openBedtime() {
+        hide()
+        foreground = null
+        startActivity(Intent(this, MainActivity::class.java)
+            .putExtra("luna_open_bedtime", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 
     @Suppress("DEPRECATION")
@@ -223,6 +334,10 @@ class UsageLimitService : AccessibilityService() {
                 setOnClickListener { release(limit) }
             })
         }
+        if (showOverlay(view)) displayed = limit
+    }
+
+    private fun showOverlay(view: LinearLayout): Boolean {
         val parameters = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -230,12 +345,13 @@ class UsageLimitService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.OPAQUE,
         )
-        try {
+        return try {
             windowManager.addView(view, parameters)
             overlay = view
-            displayed = limit
+            true
         } catch (_: RuntimeException) {
             hide()
+            false
         }
     }
 
@@ -270,5 +386,7 @@ class UsageLimitService : AccessibilityService() {
         }
         overlay = null
         displayed = null
+        displayedBedtime = null
+        bedtimeRemaining = null
     }
 }

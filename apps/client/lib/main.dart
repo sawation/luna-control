@@ -9,6 +9,8 @@ import 'device_page.dart';
 import 'luna_icons.dart';
 import 'ui.dart';
 import 'v4/archive_page.dart';
+import 'v4/bedtime/page.dart';
+import 'v4/bedtime/scheduler.dart';
 import 'v4/chat/pages.dart';
 import 'v4/chat/platform_reminders.dart';
 import 'v4/chat/store.dart';
@@ -103,20 +105,44 @@ class LocalWorkspace extends StatefulWidget {
   State<LocalWorkspace> createState() => _LocalWorkspaceState();
 }
 
-class _LocalWorkspaceState extends State<LocalWorkspace> {
+class _LocalWorkspaceState extends State<LocalWorkspace> with WidgetsBindingObserver {
   Timer? reminderClock;
   WindowsUsageMonitor? windowsUsage;
   late final summary = DaySummary(widget.db);
+  late final bedtime = BedtimeScheduler(widget.db);
+  late final bedtimeReady = bedtime.initialize();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(startReminders());
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowsUsage = WindowsUsageMonitor(widget.db)..start();
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(checkBedtimeRoute()));
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(checkBedtimeRoute());
+  }
+
+  Future<void> checkBedtimeRoute() async {
+    if (!mounted || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      const channel = MethodChannel('luna/usage');
+      if (await channel.invokeMethod<bool>('takeBedtimeRequest') == true && mounted) {
+        await Navigator.push<void>(context, MaterialPageRoute(
+          builder: (_) => BedtimePage(db: widget.db, serviceAvailable: true),
+        ));
+      }
+    } on PlatformException {
+      // The regular app-time entry remains available.
+    } on MissingPluginException {
+      // Some local builds only provide the Flutter view.
+    }
+  }
   Future<void> startReminders() async {
     final store = ChatStore(widget.db);
     await store.initialize();
@@ -140,13 +166,28 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
     }
     try {
       if (mounted) await summary.deliver(now);
+      await bedtimeReady;
+      if (!mounted) return;
+      final upcoming = await bedtime.takeWarning(now);
+      if (upcoming != null) {
+        final body = '作息将在 ${stamp(upcoming.starts.toIso8601String())} 开始。';
+        await widget.db.transaction((tx) => ChatStore.addCard(
+          tx, key: 'bedtime-warning:${upcoming.key}', kind: 'reminder', body: body,
+        ));
+        await reminders.showBedtime(body);
+      }
     } on DatabaseException {
       // The next reminder tick can retry a failed local report.
+    } on PlatformException {
+      // The local reminder is already recorded if OS delivery is unavailable.
+    } on MissingPluginException {
+      // The local reminder remains visible on platforms without the native bridge.
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     reminderClock?.cancel();
     windowsUsage?.dispose();
     super.dispose();
@@ -367,6 +408,24 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
         },
       );
 
+  Widget windowsBedtimeBanner(WindowsUsageMonitor monitor) =>
+      ValueListenableBuilder<BedtimeWindow?>(
+        valueListenable: monitor.bedtimeNotice,
+        builder: (context, period, _) => period == null
+            ? const SizedBox.shrink()
+            : MaterialBanner(
+                content: const Text('已进入作息时段。'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+                      builder: (_) => BedtimePage(db: widget.db, serviceAvailable: true),
+                    )),
+                    child: const Text('查看作息及解除选项'),
+                  ),
+                ],
+              ),
+      );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -383,6 +442,7 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
           child: Column(
             children: [
               if (windowsUsage case final monitor?) windowsLimitBanner(monitor),
+              if (windowsUsage case final monitor?) windowsBedtimeBanner(monitor),
               Expanded(
                 child: KeyedSubtree(
                   key: ValueKey(selected),

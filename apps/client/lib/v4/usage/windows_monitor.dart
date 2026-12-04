@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import '../bedtime/scheduler.dart';
 import 'store.dart';
 
 typedef WindowsLimitNotice = ({
@@ -18,11 +19,17 @@ typedef WindowsLimitNotice = ({
 class WindowsUsageMonitor {
   WindowsUsageMonitor(Database db, {DateTime Function()? clock})
     : store = UsageStore(db),
+      bedtime = BedtimeScheduler(db),
       _clock = clock ?? DateTime.now;
   final DateTime Function() _clock;
   final UsageStore store;
+  final BedtimeScheduler bedtime;
   static const _channel = MethodChannel('luna/usage');
-  late final Future<void> _ready = store.initialize();
+  late final Future<void> _ready = initialize();
+  final _bedtimeNotice = ValueNotifier<BedtimeWindow?>(null);
+  ValueListenable<BedtimeWindow?> get bedtimeNotice => _bedtimeNotice;
+  String? _bedtimeApp;
+  String? _lastBedtimeKey;
   Timer? _timer;
   bool _disposed = false;
   bool _busy = false;
@@ -34,6 +41,11 @@ class WindowsUsageMonitor {
   final _notice = ValueNotifier<WindowsLimitNotice?>(null);
   ValueListenable<WindowsLimitNotice?> get notice => _notice;
   static const _reminders = MethodChannel('luna/reminders');
+
+  Future<void> initialize() async {
+    await store.initialize();
+    await bedtime.initialize();
+  }
 
   void start() {
     _timer ??= Timer.periodic(
@@ -48,8 +60,10 @@ class WindowsUsageMonitor {
     try {
       await _ready;
       final settings = await store.settings();
+      final bedtimeOn = (await bedtime.config()).enabled;
       if (_disposed) return;
-      if (settings['enabled'] != 1) {
+      final trackingOn = settings['enabled'] == 1;
+      if (!trackingOn && !bedtimeOn) {
         _clear();
         return;
       }
@@ -57,7 +71,8 @@ class WindowsUsageMonitor {
       final now = _clock().millisecondsSinceEpoch;
       final at = _previousAt;
       if (_disposed) return;
-      if (app != null &&
+      if (trackingOn &&
+          app != null &&
           app == _previous &&
           at != null &&
           now > at &&
@@ -70,18 +85,49 @@ class WindowsUsageMonitor {
       if (_disposed) return;
       _previous = app;
       _previousAt = now;
-      lastSample = now;
+      lastSample = trackingOn ? now : null;
       final limitsOn = await store.limitEnabled();
       if (_disposed) return;
-      if (limitsOn) {
-        await _alert(app, DateTime.fromMillisecondsSinceEpoch(now));
+      final stamp = DateTime.fromMillisecondsSinceEpoch(now);
+      if (trackingOn && limitsOn) {
+        await _alert(app, stamp);
       } else {
         _notice.value = null;
+      }
+      if (_disposed) return;
+      if (bedtimeOn) {
+        await _alertBedtime(app, stamp);
+      } else {
+        _bedtimeNotice.value = null;
+        _bedtimeApp = null;
       }
     } catch (_) {
       if (!_disposed) _clear();
     } finally {
       _busy = false;
+    }
+  }
+
+  Future<void> _alertBedtime(String? app, DateTime at) async {
+    final watched = app ?? _bedtimeApp;
+    final period = watched == null
+        ? null
+        : await bedtime.restrictsWindow(watched, at, eligible: true);
+    if (_disposed) return;
+    _bedtimeApp = period == null ? null : watched;
+    _bedtimeNotice.value = period;
+    if (period == null || _lastBedtimeKey == period.key) return;
+    _lastBedtimeKey = period.key;
+    try {
+      await _reminders.invokeMethod<void>('show', {
+        'title': 'Luna Control',
+        'body': '已进入作息时段。打开 Luna 查看恢复时间与解除选项。',
+        'kind': 'bedtime',
+      });
+    } on PlatformException {
+      // Luna keeps its own prompt if the OS suppresses the toast.
+    } on MissingPluginException {
+      // The foreground channel is also used by local test environments.
     }
   }
 
@@ -142,6 +188,8 @@ class WindowsUsageMonitor {
     _previousAt = null;
     lastSample = null;
     _notice.value = null;
+    _bedtimeNotice.value = null;
+    _bedtimeApp = null;
   }
 
   void dispose() {
@@ -149,5 +197,6 @@ class WindowsUsageMonitor {
     _timer?.cancel();
     _clear();
     _notice.dispose();
+    _bedtimeNotice.dispose();
   }
 }

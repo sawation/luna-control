@@ -14,6 +14,11 @@ class MainActivity : FlutterActivity() {
     private val usageWorker = Executors.newSingleThreadExecutor()
     private val vaultSources by lazy { VaultSources(this) }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onDestroy() {
         vaultSources.close()
         usageWorker.shutdown()
@@ -76,6 +81,13 @@ class MainActivity : FlutterActivity() {
                             PlatformReminders.configure(this, enable, slots)
                             result.success(null)
                         }
+                        "showBedtime" -> {
+                            val body = call.argument<String>("body")
+                            if (body != null && body.length <= 300 && PlatformReminders.enabled(this)) {
+                                PlatformReminders.post(this, 7954, "Luna Control", body)
+                            }
+                            result.success(null)
+                        }
                         else -> result.notImplemented()
                     }
                 } catch (_: Exception) {
@@ -87,6 +99,11 @@ class MainActivity : FlutterActivity() {
                 try {
                     when (call.method) {
                         "granted" -> result.success(UsageAccess.granted(this))
+                        "takeBedtimeRequest" -> {
+                            val open = intent.getBooleanExtra("luna_open_bedtime", false)
+                            if (open) intent.removeExtra("luna_open_bedtime")
+                            result.success(open)
+                        }
                         "settings" -> {
                             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                             result.success(null)

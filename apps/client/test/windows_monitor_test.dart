@@ -1,11 +1,62 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/bedtime/scheduler.dart';
 import 'package:luna_control/v4/usage/windows_monitor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
+
+  test(
+    'Windows bedtime samples while daily quota tracking is disabled',
+    () async {
+      final db = await databaseFactoryFfiNoIsolate.openDatabase(
+        inMemoryDatabasePath,
+      );
+      final now = DateTime(2026, 12, 4, 23, 45);
+      final monitor = WindowsUsageMonitor(db, clock: () => now);
+      addTearDown(db.close);
+      addTearDown(monitor.dispose);
+      await monitor.bedtime.initialize();
+      await monitor.bedtime.configure(
+        enabled: true,
+        rules: {DateTime.friday: BedtimeScheduler.example},
+      );
+      await monitor.bedtime.setTarget('game', managed: true);
+      const samples = MethodChannel('luna/usage');
+      const tray = MethodChannel('luna/reminders');
+      final channel =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String? foreground;
+      final notices = <MethodCall>[];
+      channel.setMockMethodCallHandler(samples, (_) async => foreground);
+      channel.setMockMethodCallHandler(tray, (call) async {
+        notices.add(call);
+        return null;
+      });
+      addTearDown(() {
+        channel.setMockMethodCallHandler(samples, null);
+        channel.setMockMethodCallHandler(tray, null);
+      });
+      await monitor.sample();
+      expect(notices, isEmpty);
+      foreground = 'game';
+      await monitor.sample();
+      expect((notices.single.arguments as Map)['kind'], 'bedtime');
+      expect(monitor.lastSample, isNull);
+      expect(monitor.notice.value, isNull);
+      expect(monitor.bedtimeNotice.value?.ends, DateTime(2026, 12, 5, 7, 30));
+      foreground = null;
+      await monitor.sample();
+      expect(monitor.bedtimeNotice.value, isNotNull);
+      expect(await monitor.bedtime.safetyExit(now), isTrue);
+      await monitor.sample();
+      expect(monitor.bedtimeNotice.value, isNull);
+      expect(await db.query('usage_daily'), isEmpty);
+      expect(await db.query('usage_override'), isEmpty);
+    },
+  );
 
   test(
     'Windows samples ignore gaps and alert once until manual release',

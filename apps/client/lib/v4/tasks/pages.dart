@@ -9,6 +9,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../../ui.dart';
 import '../chat/shared.dart';
 import '../usage/store.dart';
+import 'formal_exam.dart';
 import 'listening_exercise.dart';
 import 'store.dart';
 
@@ -27,6 +28,21 @@ class _TasksPageState extends State<TasksPage> {
   late Future<void> ready = tasks.initialize();
   String? status;
   bool busy = false;
+
+  Future<({List<List<LocalRow>> rows, FormalExamOverview exam})>
+  _board() async {
+    final rows = await Future.wait<List<LocalRow>>([
+      tasks.tasks(),
+      tasks.rewardHistory(),
+      plan.list(),
+      tasks.summaries(7),
+      widget.db.query('task_plan_suggestion', where: "state='pending'"),
+      tasks.legacyReviews(),
+      tasks.legacyPoints(),
+      study.summary(),
+    ]);
+    return (rows: rows, exam: await study.formalExamOverview());
+  }
 
   Future<void> perform(Future<void> Function() action) async {
     setState(() {
@@ -302,7 +318,9 @@ class _TasksPageState extends State<TasksPage> {
             for (final item in corrections)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Text('${item.prompt}\n参考答案：${item.answer}\n${item.note}'),
+                child: Text(
+                  '${item.prompt}\n参考答案：${item.answer}\n${item.note}',
+                ),
               ),
           ],
         ),
@@ -314,6 +332,24 @@ class _TasksPageState extends State<TasksPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _openExam(int id) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) => FormalExamPage(study: study, examId: id),
+    ),
+  );
+
+  Future<void> openFormalExam() async {
+    final overview = await study.formalExamOverview();
+    if (!mounted) return;
+    if (overview.active == null && overview.missing.isNotEmpty) {
+      setState(() => status = '正式模拟尚未开始。还需要${overview.missing.join('、')}。');
+      return;
+    }
+    final id = overview.active?.id ?? await study.startFormalExam();
+    if (!mounted) return;
+    await _openExam(id);
   }
 
   Future<void> startPlan() async {
@@ -349,22 +385,15 @@ class _TasksPageState extends State<TasksPage> {
         return const Center(child: CircularProgressIndicator());
       }
       return FutureBuilder(
-        future: Future.wait([
-          tasks.tasks(),
-          tasks.rewardHistory(),
-          plan.list(),
-          tasks.summaries(7),
-          widget.db.query('task_plan_suggestion', where: "state='pending'"),
-          tasks.legacyReviews(),
-          tasks.legacyPoints(),
-          study.summary(),
-        ]),
+        future: _board(),
         builder: (context, state) {
-          final rows = state.data;
+          final board = state.data;
           if (state.hasError) return const Center(child: Text('无法读取任务记录。'));
-          if (rows == null) {
+          if (board == null) {
             return const Center(child: CircularProgressIndicator());
           }
+          final rows = board.rows;
+          final exam = board.exam;
           final current = rows[2]
               .where((row) => row['state'] != 'ended')
               .firstOrNull;
@@ -438,8 +467,29 @@ class _TasksPageState extends State<TasksPage> {
                           onPressed: busy ? null : () => perform(takeMock),
                           child: const Text('N1 模拟练习'),
                         ),
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => perform(openFormalExam),
+                          child: Text(
+                            exam.active == null ? 'N1 正式模拟' : '继续 N1 正式模拟',
+                          ),
+                        ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    Text(formalExamStatus(exam)),
+                    if (exam.finished != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: busy
+                              ? null
+                              : () =>
+                                    perform(() => _openExam(exam.finished!.id)),
+                          child: const Text('查看上次成绩'),
+                        ),
+                      ),
                     for (final result in rows[7])
                       ListTile(
                         title: Text(studyKinds[result['kind']] ?? ''),

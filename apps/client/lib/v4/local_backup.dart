@@ -50,6 +50,8 @@ class LocalBackup {
     'study_item',
     'study_audio',
     'study_attempt',
+    'study_exam',
+    'study_exam_item',
     'usage_settings',
     'usage_pool',
     'usage_app',
@@ -69,6 +71,8 @@ class LocalBackup {
     'rp_examples',
     'rp_model_style',
     'study_audio',
+    'study_exam',
+    'study_exam_item',
   };
   static const _blobs = {
     'v4_chat_art': 'image',

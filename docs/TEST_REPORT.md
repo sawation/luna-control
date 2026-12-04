@@ -4,7 +4,7 @@
 | --- | --- |
 | 第一阶段后端兼容 | `.venv/bin/python -m pytest -q backend/tests`，5 项通过。 |
 | Flutter 静态分析 | Flutter 3.50.1 / Dart 3.14，`flutter analyze --no-pub` 无问题。 |
-| Flutter 自动化 | `flutter test --no-pub --reporter expanded --concurrency=3 --timeout 180s` 47 项通过，包含新增的 N1 WAV 格式及任务入口回归。首次并行构建期间三个加密用例超过默认 30 秒，增加测试超时后全量复跑通过。Android 作息和 Windows 横幅的原生回调替身测试继续通过。 |
+| Flutter 自动化 | `flutter analyze --no-pub` 无问题。`flutter test --no-pub --reporter expanded --concurrency=3 --timeout 180s` 54 项通过。本次包含 N1 正式模拟的分卷顺序、重开恢复、交卷只计一次、离开题目或试卷时停止播放、旧备份兼容和文字交换不含音频，以及原有 N1 WAV 入口回归。Android 作息和 Windows 横幅的原生回调替身测试继续通过。 |
 | 浏览器端到端 | `flutter build web --no-pub --no-web-resources-cdn` 成功。Chromium 禁止所有外部请求后，390 / 1280 像素通过本地启动和模拟设备回归。桌面尺寸从实际 N1 入口导入测试 WAV，确认无自动播放，损坏文件未覆盖已有音频，点击播放后媒体时间前进，取消后音频停止。重开题目仍可读取 WAV，提交答案在本地判分。原有 N1 模拟、时间池、作息、角色卡与学习交换流程继续通过。 |
 | Android 前台事件算法 | 用 JDK 21 和 `scripts/test-android-timeline.sh` 运行 Java 构造事件，通过锁屏、屏幕关闭、后台事件、暂停和关机验证。UsageStatsManager 的实体设备验证待做。 |
 | Android 原生组件编译 | 项目 Kotlin 源码使用 Android SDK 36 和 Flutter 3.50.1 Android embedding 通过编译，资源通过 `aapt2 compile`。NDK r28b 另行构建 JNI 依赖并确认产物为 Android ARM64 ELF。 |
@@ -16,6 +16,7 @@
 | 平台提醒 | Java 测试覆盖时区变化后的旧闹钟、同一日期与时间段的去重、夏令时跳过不存在的时间及过期提醒。Android Kotlin 桥接通过单独编译。Flutter 平台替身验证 Android 拒绝通知后仍记录本地提醒，以及 Windows 同一日期与时间段只排一次系统提醒。Windows 托盘范围调整通过 MinGW-w64 编译。 |
 | 离线学习资料交换 | 两个独立 SQLite 工作区完成加密导出及合并。验证重复导入幂等、不同答案保留接收端题目、已有答题及进度保留、交换包只有允许的文字字段。 |
 | 离线 N1 听力 | Flutter 实际任务页和 SQLite 使用替身播放器，验证打开练习静音、主动播放、取消和提交时停止及本地评分。PCM WAV 测试覆盖无数据、截断、无效格式和超限输入。普通加密备份完整恢复 2.2 MB 音频，也兼容未含音频表的旧备份。文字学习交换包排除 WAV。Android 播放组件使用 SDK 31 编译，含桥接的全量 Kotlin 使用 SDK 36 编译。Windows 播放桥接交叉编译为 x64 COFF，确认引用 `PlaySoundW`。Android / Windows 的系统文件选择、实际音频输出及原生后台行为待实机。 |
+| 离线 N1 正式模拟 | 同一套本地题库、`study_attempt` 评分和 PCM WAV 播放器。试卷固定为语言知识 9 题（单词 4、语法 3、语法排序 2）、阅读 3 题、听力 3 题。组件测试在 390 与 1280 逻辑像素检查空题库、进行中恢复、交卷成绩和离开听力题或整卷时停止。SQLite 重开后答案仍在，重复交卷不增加答题记录，新的一次才会再次计分。普通加密备份恢复进行中的试卷和 WAV；去掉考试表的旧备份仍可恢复题目和音频。文字学习交换包不含草稿答案和 WAV。未重跑 Chromium 产品冒烟，也未在 Android / Windows 上验证系统文件选择和实际播放。 |
 | 备份与图库保护 | 五项普通备份和图库测试通过。验证普通备份恢复至后段发现无效字段时全部回滚；未知设备设置不传入；口令验证失败后图库为空；图库恢复保持单次观看状态，以及已删除图片的奖励编号。 |
 | 本地系统提醒、限额和原图确认 | Windows 托盘、Android 后台提醒、无障碍限额和真实系统删除确认等行为均需在对应系统上验证。未操作真实相册文件。 |
 | 实际 ChatGPT / Grok 推理 | 未发送模型请求。ChatGPT 原生账号授权和 Grok 接入资格均待验证。 |

@@ -70,4 +70,27 @@ const taskSchema = [
     wav BLOB NOT NULL CHECK(length(wav) BETWEEN 1 AND 65536),
     PRIMARY KEY(item,part)
   )''',
+  '''CREATE TABLE IF NOT EXISTS study_exam (
+    id INTEGER PRIMARY KEY,
+    started INTEGER NOT NULL,
+    finished INTEGER,
+    state TEXT NOT NULL CHECK(state IN ('active','finished')),
+    correct INTEGER,
+    total INTEGER,
+    CHECK (
+      (state='active' AND finished IS NULL AND correct IS NULL AND total IS NULL) OR
+      (state='finished' AND finished IS NOT NULL AND correct IS NOT NULL
+        AND total IS NOT NULL AND correct>=0 AND correct<=total AND total>0)
+    )
+  )''',
+  '''CREATE UNIQUE INDEX IF NOT EXISTS study_exam_active
+    ON study_exam(state) WHERE state='active' ''',
+  '''CREATE TABLE IF NOT EXISTS study_exam_item (
+    exam INTEGER NOT NULL REFERENCES study_exam(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK(position>=0),
+    section TEXT NOT NULL CHECK(section IN ('language','reading','listening')),
+    item INTEGER NOT NULL REFERENCES study_item(id),
+    response TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(exam, position)
+  )''',
 ];

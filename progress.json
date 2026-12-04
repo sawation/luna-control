@@ -1,10 +1,10 @@
 {
   "current_stage": 4,
-  "current_task": "Offline N1 listening implemented; platform playback acceptance pending",
+  "current_task": "Offline N1 formal mock exam implemented; platform playback acceptance pending",
   "stage_status": {
     "2": "offline_startup_verified_siwc_protocol_tested_live_account_pending",
     "3": "local_persona_and_rp_tested_live_model_comparisons_pending",
-    "4": "offline_n1_wav_verified_in_chromium_bedtime_guards_verified_in_cloud_native_devices_pending",
+    "4": "offline_n1_formal_exam_tested_wav_verified_in_chromium_native_devices_pending",
     "5": "simulated_ble_verified_physical_pending",
     "6": "android_test_apk_delivered_windows_portable_packaging_contract_verified_native_link_pending"
   },
@@ -57,18 +57,19 @@
     "Windows foreground-scoped native bedtime prompt with immediate independent safety exit and auto-expiry",
     "Windows portable packaging rejects mismatched DLL architectures and verifies archived runtime bytes",
     "Extend Android bedtime to user-selected, identified audio/video apps with independent foreground corroboration and immediate fail-open escape",
-    "Offline N1 listening with user-selected PCM WAV, explicit playback and stop, local scoring, encrypted backup, and text-only learning exchange"
+    "Offline N1 listening with user-selected PCM WAV, explicit playback and stop, local scoring, encrypted backup, and text-only learning exchange",
+    "Offline N1 formal mock exam with language, reading, and listening sections, resumable attempts, and one-time local scoring"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
     "Confirm xAI authorization for Luna Control and implement Grok when approved",
     "Verify on-device Android limits, phone permissions, system notices, source removal and Windows usage notices",
     "Validate Windows required-app exclusions, focus and DPI on-device; scheduled notices after process exit remain pending",
-    "Migrate remaining old proof and persona media; implement formal mock exams, AI summaries and device sync",
+    "Migrate remaining old proof and persona media; implement AI summaries and device sync",
     "Build Windows EXE and verify MIUI Android test APK, physical BLE and display protection as authorized",
     "Validate authorized RP comparisons, finish supported Grok model settings and review additional character-card metadata interoperability",
     "Verify Android 12 / MIUI 13 media prompts, permission loss, multi-window, secure system interfaces and safe exits; verify Windows bedtime after sleep/restart and clock changes",
-    "Verify N1 WAV playback, platform file picker, app background stop and reboot persistence on Android 12 / MIUI 13 and Windows; expand codec and formal listening exam coverage if required"
+    "Verify N1 WAV playback, platform file picker, app background stop and reboot persistence on Android 12 / MIUI 13 and Windows, including the formal mock listening section; other audio codecs remain unimplemented"
   ],
   "blockers": [
     "Full Windows Flutter/plugin linking, EXE and Windows native API verification require a Windows host",
@@ -78,7 +79,7 @@
   "test_results": {
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
-    "flutter_test": "47 passed with --concurrency=3 --timeout 180s; earlier concurrent-build default timeouts reproduced as passing on rerun",
+    "flutter_test": "54 passed with --concurrency=3 --timeout 180s",
     "web_release": "Final Web release and Chromium 390/1280 smoke passed with external requests blocked, including real WAV playback and stop from the N1 UI, plus the prior local feature checks.",
     "android_timeline": "Java synthetic events passed with javac 21",
     "android_apk": "Gradle Release built from the pinned cached Flutter engine and ARM64 JNI; APK 41550758 bytes, package app.lunacontrol.luna_control, Android Debug APK v2 signature verified, SHA-256 858f03ee2cc84d4408e04873c3b53920bed204afeadeb72a928e3622f8a04a5b; already delivered privately, MIUI installation pending",
@@ -101,11 +102,12 @@
     "cloud_runtime": "No paid services, public releases, live provider requests or real BLE operations used",
     "windows_bedtime": "Flutter and SQLite fixtures passed for user-selected foreground scope, whitelist, handle loss, obsolete requests, scope change, immediate release, expiry and quota independence",
     "android_bedtime": "Kotlin API 31 compile and JVM fixture passed for selected media category policy, essential/unknown exclusion, two-source activity agreement, ambiguous foreground, expiry and immediate in-memory escape. App Kotlin compiled with SDK 36; aapt2 and Java timeline/calendar passed. MIUI runtime and overlay validation pending.",
-    "n1_listening": "Chromium ran the real TasksPage flow with a local synthetic WAV, confirmed media time advancing only after Play, stopped at exit, rejected an invalid replacement, reopened with the stored clip and graded locally. Native channel widget simulation and the encrypted 2.2 MB PCM backup round trip passed. Old backups without the audio table restore. Text learning exchange contains no audio. Android SDK 31 playback class and SDK 36 runner Kotlin compiled. Windows x64 COFF bridge compiled; native playback, Windows linking and MIUI remain unverified."
+    "n1_listening": "Chromium ran the real TasksPage flow with a local synthetic WAV, confirmed media time advancing only after Play, stopped at exit, rejected an invalid replacement, reopened with the stored clip and graded locally. Native channel widget simulation and the encrypted 2.2 MB PCM backup round trip passed. Old backups without the audio table restore. Text learning exchange contains no audio. Android SDK 31 playback class and SDK 36 runner Kotlin compiled. Windows x64 COFF bridge compiled; native playback, Windows linking and MIUI remain unverified.",
+    "n1_formal_exam": "Flutter tests passed for fixed section order (language knowledge, reading, listening), resume of answers and attached PCM clips after reopen, one-time local scoring, a second sitting counted separately, listening stop when leaving the item or the exam, 390 and 1280 logical-pixel layouts, encrypted restore of an in-progress paper, and old backups without exam tables. Text learning exchange contained no draft answers or WAV bytes. Chromium product smoke was not re-run. Android and Windows native playback, file pickers, and other codecs were not verified."
   },
   "last_commit": "0ca35b11dc45d14d7b51777459603905f6f12092",
-  "next_action": "Run the offline N1 listening acceptance steps in docs/PLATFORM_TESTS.md on Android and Windows when test hosts are available. Keep Grok authorization deferred. Continue with formal mock exams or remaining media migration in the next independent software task.",
-  "updated_at": "2026-12-04T11:26:46Z",
+  "next_action": "Run the offline N1 listening acceptance steps in docs/PLATFORM_TESTS.md on Android and Windows when test hosts are available, including the formal mock listening section. Keep Grok authorization deferred. Continue with remaining media migration in the next independent software task. Other audio codecs remain unimplemented.",
+  "updated_at": "2026-12-04T12:04:15Z",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

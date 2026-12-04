@@ -658,11 +658,125 @@ class PlanStore {
 
 typedef StudyResponse = ({int id, String text});
 typedef StudyCorrection = ({String prompt, String answer, String note});
+typedef FormalExamScore = ({
+  int correct,
+  int total,
+  List<StudyCorrection> corrections,
+});
+
+class FormalExamOverview {
+  const FormalExamOverview({
+    this.active,
+    this.finished,
+    this.missing = const [],
+  });
+
+  final FormalExamProgress? active;
+  final FormalExamProgress? finished;
+  final List<String> missing;
+}
+
+class FormalExamProgress {
+  const FormalExamProgress({
+    required this.id,
+    required this.total,
+    this.answered = 0,
+    this.correct,
+  });
+
+  final int id;
+  final int total;
+  final int answered;
+  final int? correct;
+}
+
+class FormalExamPaper {
+  const FormalExamPaper({
+    required this.id,
+    required this.state,
+    required this.questions,
+    this.correct,
+    this.total,
+  });
+
+  final int id;
+  final String state;
+  final int? correct;
+  final int? total;
+  final List<FormalExamQuestion> questions;
+
+  bool get finished => state == 'finished';
+
+  int get resumeIndex {
+    final unanswered = questions.indexWhere(
+      (question) => question.response.isEmpty,
+    );
+    return unanswered < 0 ? questions.length - 1 : unanswered;
+  }
+}
+
+class FormalExamQuestion {
+  const FormalExamQuestion({
+    required this.position,
+    required this.section,
+    required this.kind,
+    required this.itemId,
+    required this.prompt,
+    required this.response,
+    this.answer,
+    this.note,
+  });
+
+  final int position;
+  final String section;
+  final String kind;
+  final int itemId;
+  final String prompt;
+  final String response;
+  final String? answer;
+  final String? note;
+
+  bool get listening => kind == 'listening';
+
+  bool get showsCorrection =>
+      answer != null && !StudyStore.sameAnswer(response, answer!);
+
+  FormalExamQuestion copyWith({String? response}) => FormalExamQuestion(
+    position: position,
+    section: section,
+    kind: kind,
+    itemId: itemId,
+    prompt: prompt,
+    response: response ?? this.response,
+    answer: answer,
+    note: note,
+  );
+}
 
 class StudyStore {
   final TaskStore owner;
   StudyStore(this.owner);
   static const mockLength = 20;
+
+  // Fixed local N1 paper: language knowledge, then reading, then listening.
+  static const formalSectionTitles = {
+    'language': '语言知识',
+    'reading': '阅读',
+    'listening': '听力',
+  };
+  static const formalSectionOrder = ['language', 'reading', 'listening'];
+  static const formalExamSlots = <({String section, String kind, int count})>[
+    (section: 'language', kind: 'vocabulary', count: 4),
+    (section: 'language', kind: 'grammar', count: 3),
+    (section: 'language', kind: 'ordering', count: 2),
+    (section: 'reading', kind: 'reading', count: 3),
+    (section: 'listening', kind: 'listening', count: 3),
+  ];
+  static int get formalExamLength =>
+      formalExamSlots.fold<int>(0, (total, slot) => total + slot.count);
+
+  static bool sameAnswer(String response, String answer) =>
+      response.trim() == answer.trim();
   // Small rows keep large WAV files within Android's CursorWindow row limit.
   static const _audioChunkSize = 64 * 1024;
   static Map<String, String> definition(Object? item) {
@@ -840,6 +954,265 @@ class StudyStore {
     });
   }
 
+  Future<List<String>> _formalGaps(DatabaseExecutor db) async {
+    final missing = <String>[];
+    for (final slot in formalExamSlots) {
+      final count =
+          (await db.rawQuery(
+                'SELECT COUNT(*) AS n FROM study_item WHERE kind=?',
+                [slot.kind],
+              )).single['n']
+              as int;
+      if (count < slot.count) {
+        missing.add('${studyKinds[slot.kind]} ${slot.count - count} 题');
+      }
+    }
+    return missing;
+  }
+
+  Future<FormalExamOverview> formalExamOverview() async {
+    final missing = await _formalGaps(owner.db);
+    final active = (await owner.db.query(
+      'study_exam',
+      where: "state='active'",
+      limit: 1,
+    )).firstOrNull;
+    final finished = (await owner.db.query(
+      'study_exam',
+      where: "state='finished'",
+      orderBy: 'finished DESC, id DESC',
+      limit: 1,
+    )).firstOrNull;
+    return FormalExamOverview(
+      active: await _formalProgress(active),
+      finished: await _formalProgress(finished),
+      missing: missing,
+    );
+  }
+
+  Future<FormalExamProgress?> _formalProgress(LocalRow? exam) async {
+    if (exam == null) return null;
+    final id = exam['id'] as int;
+    final storedTotal = exam['total'] as int?;
+    final total =
+        storedTotal ??
+        (await owner.db.rawQuery(
+              'SELECT COUNT(*) AS n FROM study_exam_item WHERE exam=?',
+              [id],
+            )).single['n']
+            as int;
+    final answered =
+        (await owner.db.rawQuery(
+              "SELECT COUNT(*) AS n FROM study_exam_item WHERE exam=? AND response<>''",
+              [id],
+            )).single['n']
+            as int;
+    return FormalExamProgress(
+      id: id,
+      total: total,
+      answered: answered,
+      correct: exam['correct'] as int?,
+    );
+  }
+
+  Future<int> startFormalExam() => owner.db.transaction((tx) async {
+    final active = await tx.query(
+      'study_exam',
+      columns: ['id'],
+      where: "state='active'",
+      limit: 1,
+    );
+    if (active.isNotEmpty) return active.single['id'] as int;
+    final missing = await _formalGaps(tx);
+    if (missing.isNotEmpty) {
+      throw FormatException('正式模拟尚未开始。还需要${missing.join('、')}。');
+    }
+    final chosen = <({String section, int item})>[];
+    for (final slot in formalExamSlots) {
+      final rows = await tx.query(
+        'study_item',
+        columns: ['id'],
+        where: 'kind=?',
+        whereArgs: [slot.kind],
+        orderBy: 'id',
+        limit: slot.count,
+      );
+      for (final row in rows) {
+        chosen.add((section: slot.section, item: row['id'] as int));
+      }
+    }
+    if (chosen.length != formalExamLength) {
+      throw const FormatException('正式模拟题目不完整。');
+    }
+    final id = await tx.insert('study_exam', {
+      'started': owner.clock().millisecondsSinceEpoch,
+      'state': 'active',
+    });
+    for (final (index, row) in chosen.indexed) {
+      await tx.insert('study_exam_item', {
+        'exam': id,
+        'position': index,
+        'section': row.section,
+        'item': row.item,
+        'response': '',
+      });
+    }
+    return id;
+  });
+
+  Future<FormalExamPaper> formalExamPaper(int id) async {
+    final exams = await owner.db.query(
+      'study_exam',
+      where: 'id=?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (exams.isEmpty) throw const FormatException('正式模拟不存在。');
+    return _formalPaper(owner.db, exams.single);
+  }
+
+  Future<FormalExamPaper> _formalPaper(
+    DatabaseExecutor db,
+    LocalRow exam,
+  ) async {
+    final id = exam['id'] as int;
+    final rows = await db.rawQuery(
+      '''
+      SELECT e.position AS position, e.section AS section, e.response AS response,
+             q.id AS item_id, q.kind AS kind, q.prompt AS prompt,
+             q.answer AS answer, q.note AS note
+      FROM study_exam_item e
+      JOIN study_item q ON q.id=e.item
+      WHERE e.exam=?
+      ORDER BY e.position
+      ''',
+      [id],
+    );
+    if (rows.length != formalExamLength) {
+      throw const FormatException('正式模拟题目不完整。');
+    }
+    final finished = exam['state'] == 'finished';
+    return FormalExamPaper(
+      id: id,
+      state: exam['state'] as String,
+      correct: exam['correct'] as int?,
+      total: exam['total'] as int?,
+      questions: [
+        for (final row in rows)
+          FormalExamQuestion(
+            position: row['position'] as int,
+            section: row['section'] as String,
+            kind: row['kind'] as String,
+            itemId: row['item_id'] as int,
+            prompt: row['prompt'] as String,
+            response: row['response'] as String,
+            answer: finished ? row['answer'] as String : null,
+            note: finished ? row['note'] as String : null,
+          ),
+      ],
+    );
+  }
+
+  Future<void> saveFormalResponse(int examId, int position, String text) async {
+    final response = limited(text, 4000, '答案', required: false);
+    final updated = await owner.db.rawUpdate(
+      '''
+      UPDATE study_exam_item SET response=?
+      WHERE exam=? AND position=? AND EXISTS (
+        SELECT 1 FROM study_exam WHERE id=? AND state='active'
+      )
+      ''',
+      [response, examId, position, examId],
+    );
+    if (updated == 1) return;
+    final rows = await owner.db.query(
+      'study_exam',
+      columns: ['state'],
+      where: 'id=?',
+      whereArgs: [examId],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw const FormatException('正式模拟不存在。');
+    if (rows.single['state'] == 'finished') return;
+    throw const FormatException('无法保存正式模拟答案。');
+  }
+
+  Future<FormalExamScore> finishFormalExam(int id) =>
+      owner.db.transaction((tx) async {
+        final exams = await tx.query(
+          'study_exam',
+          where: 'id=?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (exams.isEmpty) throw const FormatException('正式模拟不存在。');
+        final exam = exams.single;
+        if (exam['state'] == 'finished') {
+          final corrections = await _scoreFormalExam(tx, id, record: false);
+          return (
+            correct: exam['correct'] as int,
+            total: exam['total'] as int,
+            corrections: corrections,
+          );
+        }
+        if (exam['state'] != 'active') {
+          throw const FormatException('正式模拟状态无效。');
+        }
+        final corrections = await _scoreFormalExam(tx, id, record: true);
+        final total = formalExamLength;
+        final correct = total - corrections.length;
+        final updated = await tx.update(
+          'study_exam',
+          {
+            'state': 'finished',
+            'finished': owner.clock().millisecondsSinceEpoch,
+            'correct': correct,
+            'total': total,
+          },
+          where: "id=? AND state='active'",
+          whereArgs: [id],
+        );
+        if (updated != 1) throw StateError('正式模拟已结束。');
+        return (correct: correct, total: total, corrections: corrections);
+      });
+
+  Future<List<StudyCorrection>> _scoreFormalExam(
+    Transaction tx,
+    int id, {
+    required bool record,
+  }) async {
+    final rows = await tx.rawQuery(
+      '''
+      SELECT q.id AS id, q.prompt AS prompt, q.answer AS answer, q.note AS note,
+             q.streak AS streak, q.errors AS errors, e.response AS response
+      FROM study_exam_item e
+      JOIN study_item q ON q.id=e.item
+      WHERE e.exam=?
+      ORDER BY e.position
+      ''',
+      [id],
+    );
+    if (rows.length != formalExamLength) {
+      throw const FormatException('正式模拟题目不完整。');
+    }
+    final corrections = <StudyCorrection>[];
+    final now = owner.clock();
+    for (final row in rows) {
+      final response = limited(row['response'], 4000, '答案', required: false);
+      final accepted = record
+          ? await _recordAnswer(tx, row, response, now)
+          : sameAnswer(response, row['answer'] as String);
+      if (!accepted) {
+        corrections.add((
+          prompt: row['prompt'] as String,
+          answer: row['answer'] as String,
+          note: row['note'] as String,
+        ));
+      }
+    }
+    return corrections;
+  }
+
   Future<List<LocalRow>> summary() {
     final now = owner.clock().toLocal();
     final today = DateTime(now.year, now.month, now.day);
@@ -867,7 +1240,7 @@ class StudyStore {
     String response,
     DateTime now,
   ) async {
-    final correct = response == (q['answer'] as String).trim();
+    final correct = sameAnswer(response, q['answer'] as String);
     final streak = correct ? (q['streak'] as int) + 1 : 0;
     const intervals = [1, 3, 7, 14, 30];
     final due = now.add(

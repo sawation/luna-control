@@ -17,6 +17,7 @@
 | `apps/client/lib/v4/day_summary.dart` | 跨日后的任务、积分、娱乐用量和可选作息汇总 |
 | `apps/client/lib/v4/local_exchange.dart` | 跨设备加密文字记忆和题库的增量合并 |
 | `apps/client/lib/v4/tasks/listening_exercise.dart` 和 `listening_clip.dart` | 单题本地 WAV 导入、格式校验和播放控制 |
+| `apps/client/lib/v4/tasks/formal_exam.dart` | 离线 N1 正式模拟：语言知识、阅读、听力，可恢复并在本机交卷 |
 | `apps/client/android/app/src/main/` | Android 系统使用事件和截图保护 |
 | `apps/client/windows/runner/` | Windows 窗口采样、原生桥接和保护 |
 | `apps/client/lib/ble/` | BLE 适配器和本地历史 |

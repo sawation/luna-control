@@ -30,7 +30,14 @@ class UsageLimitService : AccessibilityService() {
         private const val REFRESH_MS = 4000L
     }
 
-    private data class Limit(val pool: String, val title: String, val day: String)
+    private data class Limit(
+        val pool: String,
+        val title: String,
+        val day: String,
+        val baseMinutes: Long,
+        val allowedMillis: Long,
+        val usedMillis: Long,
+    )
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private var foreground: String? = null
@@ -95,8 +102,8 @@ class UsageLimitService : AccessibilityService() {
                     hide()
                 } else if (limit == null) {
                     hide()
-                } else if (displayed != limit) {
-                    show(limit)
+                } else if (displayed?.pool != limit.pool || displayed?.day != limit.day) {
+                    show(candidate, limit)
                 }
             }
         }
@@ -150,14 +157,15 @@ class UsageLimitService : AccessibilityService() {
             ).use { row ->
                 // Both ledger and cursor come from this one read snapshot.
                 if (!row.moveToFirst() || row.getInt(6) == 1 || row.getLong(7) != settings.second) return null
-                Triple(Limit(row.getString(0), row.getString(1), day),
+                Limit(row.getString(0), row.getString(1), day, row.getLong(2),
                     maxOf(row.getLong(3), row.getLong(2) + row.getLong(4)) * 60000L,
-                    row.getLong(5))
+                    row.getLong(5),
+                )
             }
-            if (target.third >= target.second) return target.first
+            if (target.usedMillis >= target.allowedMillis) return target
             val from = maxOf(start, settings.second)
             if (from >= now) return null
-            val assignments = db.rawQuery("SELECT id,since FROM usage_app WHERE pool=?", arrayOf(target.first.pool))
+            val assignments = db.rawQuery("SELECT id,since FROM usage_app WHERE pool=?", arrayOf(target.pool))
                 .use { rows -> buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getLong(1)) } }
             val pending = UsageAccess.slices(this, from, now).sumOf { slice ->
                 val since = assignments[slice["id"]] ?: return@sumOf 0L
@@ -165,12 +173,19 @@ class UsageLimitService : AccessibilityService() {
                 val end = slice["end"] as Long
                 maxOf(0, end - maxOf(begin, since))
             }
-            return if (target.third + pending >= target.second) target.first else null
+            val used = target.usedMillis + pending
+            return if (used >= target.allowedMillis) target.copy(usedMillis = used) else null
         }
     }
 
-    private fun show(limit: Limit) {
+    @Suppress("DEPRECATION")
+    private fun show(app: String, limit: Limit) {
         hide()
+        val appTitle = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString()
+        } catch (_: Exception) {
+            limit.title
+        }
         val density = resources.displayMetrics.density
         val space = (24 * density).toInt()
         val view = LinearLayout(this).apply {
@@ -180,10 +195,19 @@ class UsageLimitService : AccessibilityService() {
             setPadding(space, space, space, space)
             isClickable = true
             addView(TextView(context).apply {
-                text = "${limit.title}\n今日额度已用完"
+                text = "$appTitle\n今日额度已用完"
                 textSize = 24f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
+            })
+            addView(TextView(context).apply {
+                val used = limit.usedMillis / 60000L
+                val allowed = limit.allowedMillis / 60000L
+                text = "${limit.title}\n基础 ${limit.baseMinutes} 分钟 · 今日额度 $allowed 分钟\n已用 $used 分钟 · 剩余 0 分钟"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setPadding(0, space, 0, space)
+                setTextColor(Color.rgb(245, 233, 255))
             })
             addView(Button(context).apply {
                 text = "返回 Luna Control"

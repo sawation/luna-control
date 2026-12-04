@@ -329,6 +329,44 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
     if (next != null && mounted) navigate(next);
   }
 
+  Widget windowsLimitBanner(WindowsUsageMonitor monitor) =>
+      ValueListenableBuilder<WindowsLimitNotice?>(
+        valueListenable: monitor.notice,
+        builder: (context, notice, _) {
+          if (notice == null) return const SizedBox.shrink();
+          return MaterialBanner(
+            content: Text('${notice.title} 的今日额度已用完。'),
+            actions: [
+              TextButton(
+                onPressed: () => monitor.dismiss(notice),
+                child: const Text('关闭提醒'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  try {
+                    final released = await monitor.release(notice);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          released ? '今天的额度提醒已解除。' : '额度提醒已过期或设置已变化。',
+                        ),
+                      ),
+                    );
+                  } on DatabaseException {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('无法保存解除设置，请重试。')),
+                    );
+                  }
+                },
+                child: const Text('今天解除'),
+              ),
+            ],
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -342,18 +380,25 @@ class _LocalWorkspaceState extends State<LocalWorkspace> {
           ),
         ),
         child: SafeArea(
-          child: KeyedSubtree(
-            key: ValueKey(selected),
-            child: switch (selected) {
-              0 => home(),
-              1 => ChatPage(db: widget.db),
-              2 => VaultPage(db: widget.db),
-              3 => ArchivePage(db: widget.db),
-              4 => LocalDevicePage(db: widget.db),
-              5 => PersonaMemoryPage(db: widget.db),
-              6 => TasksPage(db: widget.db),
-              _ => UsagePage(db: widget.db, windowsMonitor: windowsUsage),
-            },
+          child: Column(
+            children: [
+              if (windowsUsage case final monitor?) windowsLimitBanner(monitor),
+              Expanded(
+                child: KeyedSubtree(
+                  key: ValueKey(selected),
+                  child: switch (selected) {
+                    0 => home(),
+                    1 => ChatPage(db: widget.db),
+                    2 => VaultPage(db: widget.db),
+                    3 => ArchivePage(db: widget.db),
+                    4 => LocalDevicePage(db: widget.db),
+                    5 => PersonaMemoryPage(db: widget.db),
+                    6 => TasksPage(db: widget.db),
+                    _ => UsagePage(db: widget.db, windowsMonitor: windowsUsage),
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       );

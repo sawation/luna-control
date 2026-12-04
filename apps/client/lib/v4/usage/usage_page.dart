@@ -380,13 +380,13 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
             const Text('当前平台可编辑额度与审批记录。系统前台统计尚未接入。'),
           if (value.limitAvailable)
             SwitchListTile(
-              title: Text(android ? '为已选游戏显示额度限制' : '系统额度通知'),
+              title: Text(android ? '为已选游戏显示额度限制' : 'Windows 额度提醒'),
               subtitle: Text(
                 android
                     ? value.limitRunning
                           ? '只覆盖系统识别的第三方游戏，可随时手动解除。'
                           : '需要启用系统无障碍服务。服务只看应用包名。'
-                    : '额度耗尽时在 Windows 通知区域提示。',
+                    : '在系统通知区域和 Luna 显示提醒，可在 Luna 手动解除。',
               ),
               value: value.limitEnabled && value.limitRunning,
               onChanged: busy

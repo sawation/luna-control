@@ -240,12 +240,34 @@ class UsageStore {
             60000 -
         (pool['used'] as int),
   );
-  Future<void> overrideToday(String pool, DateTime now) async {
-    await db.insert('usage_override', {
+  Future<bool> overrideToday(
+    String pool,
+    DateTime now, {
+    String? expectedDay,
+    String? expectedApp,
+  }) => db.transaction((tx) async {
+    final settings = (await tx.query('usage_settings')).single;
+    final day = dayKey(quotaDay(now, settings['reset_minute'] as int));
+    if (expectedDay != null && expectedDay != day) return false;
+    if (expectedApp != null) {
+      final match = await tx.rawQuery(
+        '''
+            SELECT 1 FROM usage_app a JOIN usage_pool p ON p.id=a.pool
+            WHERE a.id=? AND p.id=? AND p.active=1
+          ''',
+        [expectedApp, pool],
+      );
+      final limits = (await tx.query('usage_limit_settings')).single;
+      if (match.isEmpty || settings['enabled'] != 1 || limits['enabled'] != 1) {
+        return false;
+      }
+    }
+    await tx.insert('usage_override', {
       'pool': pool,
-      'day': await today(now),
+      'day': day,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
-  }
+    return true;
+  });
 
   Future<String> request(
     String pool,

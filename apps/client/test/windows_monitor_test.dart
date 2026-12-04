@@ -23,10 +23,12 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       String? foreground = 'test-app';
+      var trayUnavailable = false;
       final events = <MethodCall>[];
       messenger.setMockMethodCallHandler(native, (_) async => foreground);
       messenger.setMockMethodCallHandler(notifications, (call) async {
         events.add(call);
+        if (trayUnavailable) throw PlatformException(code: 'notification');
         return null;
       });
       addTearDown(() {
@@ -59,11 +61,39 @@ void main() {
       await monitor.sample();
       expect(events.single.method, 'show');
 
-      await store.overrideToday('focus', clock);
+      final first = monitor.notice.value!;
+      expect(first.pool, 'focus');
+      foreground = null;
+      await monitor.sample();
+      expect(monitor.notice.value, first);
+      expect(await monitor.release(first), isTrue);
+      expect(monitor.notice.value, isNull);
       expect(await store.exhaustedPool('test-app', clock), isNull);
+
+      foreground = 'test-app';
       clock = clock.add(const Duration(days: 1));
       await monitor.sample();
       expect(events, hasLength(2));
+      final stale = monitor.notice.value!;
+      clock = clock.add(const Duration(days: 1));
+      expect(await monitor.release(stale), isFalse);
+      expect(await store.exhaustedPool('test-app', clock), isNotNull);
+      await monitor.sample();
+      final moved = monitor.notice.value!;
+      await store.savePool('other', 'Other quota', 0, 0);
+      await store.manage('test-app', 'Test App', 'other', clock);
+      expect(await monitor.release(moved), isFalse);
+      expect(await store.exhaustedPool('test-app', clock), isNotNull);
+      trayUnavailable = true;
+      await monitor.sample();
+      expect(monitor.notice.value?.pool, 'other');
+      monitor.dismiss(monitor.notice.value!);
+      await monitor.sample();
+      expect(monitor.notice.value, isNull);
+      expect(await store.exhaustedPool('test-app', clock), isNotNull);
+      await store.setLimitEnabled(false);
+      await monitor.sample();
+      expect(monitor.notice.value, isNull);
     },
   );
 }

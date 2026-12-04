@@ -1,9 +1,17 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import 'store.dart';
+
+typedef WindowsLimitNotice = ({
+  String app,
+  String pool,
+  String title,
+  String day,
+});
 
 /// Polling only while Luna runs. Adjacent samples must agree before counting
 /// the interval. Gaps after sleep or scheduler load do not accrue usage.
@@ -22,7 +30,9 @@ class WindowsUsageMonitor {
   int? _previousAt;
   int? lastSample;
   String? _alertDay;
-  final _alertedPools = <Object?>{};
+  final _alertedPools = <String>{};
+  final _notice = ValueNotifier<WindowsLimitNotice?>(null);
+  ValueListenable<WindowsLimitNotice?> get notice => _notice;
   static const _reminders = MethodChannel('luna/reminders');
 
   void start() {
@@ -38,6 +48,7 @@ class WindowsUsageMonitor {
     try {
       await _ready;
       final settings = await store.settings();
+      if (_disposed) return;
       if (settings['enabled'] != 1) {
         _clear();
         return;
@@ -56,31 +67,51 @@ class WindowsUsageMonitor {
           {'id': app, 'start': at, 'end': now},
         ]);
       }
+      if (_disposed) return;
       _previous = app;
       _previousAt = now;
       lastSample = now;
-      if (app != null && await store.limitEnabled()) {
+      final limitsOn = await store.limitEnabled();
+      if (_disposed) return;
+      if (limitsOn) {
         await _alert(app, DateTime.fromMillisecondsSinceEpoch(now));
+      } else {
+        _notice.value = null;
       }
     } catch (_) {
-      _clear();
+      if (!_disposed) _clear();
     } finally {
       _busy = false;
     }
   }
 
-  Future<void> _alert(String app, DateTime now) async {
+  Future<void> _alert(String? app, DateTime now) async {
     final day = await store.today(now);
+    if (_disposed) return;
     if (day != _alertDay) {
       _alertDay = day;
       _alertedPools.clear();
+      _notice.value = null;
     }
+    final shown = _notice.value;
+    if (shown != null) {
+      final current = await store.exhaustedPool(shown.app, now);
+      if (_disposed) return;
+      if (_notice.value == shown && current?['id'] != shown.pool) {
+        _notice.value = null;
+      }
+    }
+    if (app == null) return;
     final pool = await store.exhaustedPool(app, now);
-    if (_disposed || pool == null || !_alertedPools.add(pool['id'])) return;
+    if (_disposed || pool == null) return;
+    final poolId = pool['id'] as String;
+    final title = pool['name'] as String;
+    if (!_alertedPools.add(poolId)) return;
+    _notice.value = (app: app, pool: poolId, title: title, day: day);
     try {
       await _reminders.invokeMethod<void>('show', {
         'title': 'Luna Control',
-        'body': "${pool['name']} 的今日额度已用完。打开应用可申请时间或手动解除。",
+        'body': '$title 的今日额度已用完。打开应用可申请时间或手动解除。',
       });
     } on PlatformException {
       // The OS can suppress notifications. The quota remains visible in Luna.
@@ -89,15 +120,33 @@ class WindowsUsageMonitor {
     }
   }
 
+  void dismiss(WindowsLimitNotice shown) {
+    if (!_disposed && _notice.value == shown) _notice.value = null;
+  }
+
+  Future<bool> release(WindowsLimitNotice shown) async {
+    if (_disposed || _notice.value != shown) return false;
+    final released = await store.overrideToday(
+      shown.pool,
+      _clock(),
+      expectedDay: shown.day,
+      expectedApp: shown.app,
+    );
+    dismiss(shown);
+    return released;
+  }
+
   void _clear() {
     _previous = null;
     _previousAt = null;
     lastSample = null;
+    _notice.value = null;
   }
 
   void dispose() {
     _disposed = true;
     _timer?.cancel();
     _clear();
+    _notice.dispose();
   }
 }

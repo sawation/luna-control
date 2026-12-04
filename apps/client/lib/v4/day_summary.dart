@@ -1,5 +1,6 @@
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'bedtime/scheduler.dart';
 import 'chat/store.dart';
 import 'tasks/store.dart' show TaskStore, categories;
 import 'usage/rewards.dart' show dayKey, quotaDay;
@@ -23,6 +24,7 @@ class DaySummary {
         await ChatStore(db).initialize();
         await TaskStore(db, clock: () => local).initialize();
         await usage.initialize();
+        await BedtimeScheduler(db).initialize();
         _initialized = true;
       }
       final reset = (await usage.settings())['reset_minute'] as int;
@@ -67,13 +69,22 @@ class DaySummary {
                   [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
                 )).single['points']
                 as int;
-        if (tasks.isEmpty && usageLog == 0 && earned == 0) return;
+        final bedtime = await BedtimeScheduler.recap(
+          tx,
+          DateTime(start.year, start.month, start.day, reset ~/ 60, reset % 60),
+          quota,
+        );
+        if (tasks.isEmpty && usageLog == 0 && earned == 0 && bedtime == null) {
+          return;
+        }
         final lines = [
           '$date 每日总结',
           for (final task in tasks)
             '${categories[task['category']]} · 完成 ${task['done']} / ${task['total']} 项',
           if (earned != 0) '任务积分 · $earned',
           if (usageLog != 0) '已记录的娱乐使用 · ${usageLog ~/ 60000} 分钟',
+          if (bedtime != null)
+            '作息 · ${bedtime.requests} 次普通解除申请，${bedtime.releases} 次解除',
         ];
         await tx.insert('v4_chat_reminder_runs', {'day': date, 'slot': slot});
         await ChatStore.addCard(

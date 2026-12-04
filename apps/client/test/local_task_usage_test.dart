@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luna_control/v4/bedtime/scheduler.dart';
 import 'package:luna_control/v4/chat/store.dart';
 import 'package:luna_control/v4/day_summary.dart';
 import 'package:luna_control/v4/tasks/store.dart';
@@ -52,6 +53,40 @@ void main() {
     expect(message['body'], contains('2026-12-03 每日总结'));
     expect(message['body'], contains('已记录的娱乐使用 · 5 分钟'));
   });
+
+  test(
+    'bedtime recap is opt-in, follows the quota boundary and excludes reasons',
+    () async {
+      await usage.configure(
+        reset: 240,
+        rewardCap: 60,
+        deductCap: 20,
+        exempt: false,
+      );
+      final bedtime = BedtimeScheduler(db);
+      await bedtime.initialize();
+      await bedtime.configure(
+        enabled: true,
+        rules: {DateTime.thursday: BedtimeScheduler.example},
+      );
+      await bedtime.request(now, reason: '自愿填写的私人原因');
+      await bedtime.safetyExit(DateTime(2026, 12, 4, 0, 5));
+      final beforeReset = DateTime(2026, 12, 3, 4);
+      final afterReset = DateTime(2026, 12, 4, 4);
+      expect(await BedtimeScheduler.recap(db, beforeReset, afterReset), isNull);
+      await bedtime.includeInRecap(true);
+      await db.insert('bedtime_audit', {
+        'session': 'next-day',
+        'action': 'request',
+        'recorded': afterReset.millisecondsSinceEpoch,
+      });
+      await DaySummary(db).deliver(afterReset);
+      final summary = (await ChatStore(db).messages(eventThread))
+          .single['body'];
+      expect(summary, contains('1 次普通解除申请，1 次解除'));
+      expect(summary, isNot(contains('自愿填写的私人原因')));
+    },
+  );
 
   test(
     'AI time-review preview is bounded to one request and reply applies once',

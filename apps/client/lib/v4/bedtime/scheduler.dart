@@ -15,6 +15,7 @@ typedef BedtimeConfig = ({
   int coolingMinutes,
   CoolingAnchor anchor,
   Map<int, BedtimeRule> rules,
+  bool includeInRecap,
 });
 
 class BedtimeScheduler {
@@ -46,7 +47,43 @@ class BedtimeScheduler {
       recorded INTEGER NOT NULL, reason TEXT)''');
     await tx.execute('''CREATE TABLE IF NOT EXISTS bedtime_note (
       session TEXT PRIMARY KEY, body TEXT NOT NULL)''');
+    await tx.execute(
+      '''CREATE TABLE IF NOT EXISTS bedtime_recap_option (
+      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0)''',
+    );
+    await tx.execute(
+      'INSERT OR IGNORE INTO bedtime_recap_option(id) VALUES(1)',
+    );
   });
+
+  Future<void> includeInRecap(bool enabled) => db.update(
+    'bedtime_recap_option',
+    {'enabled': enabled ? 1 : 0},
+    where: 'id=1',
+  );
+
+  static Future<({int requests, int releases})?> recap(
+    DatabaseExecutor db,
+    DateTime from,
+    DateTime until,
+  ) async {
+    if ((await db.query('bedtime_recap_option')).single['enabled'] != 1) {
+      return null;
+    }
+    final row = (await db.rawQuery(
+      '''
+      SELECT COUNT(CASE WHEN action='request' THEN 1 END) AS requests,
+        COUNT(CASE WHEN action IN ('confirm','safety_exit') THEN 1 END) AS releases
+      FROM bedtime_audit WHERE recorded>=? AND recorded<?
+    ''',
+      [from.millisecondsSinceEpoch, until.millisecondsSinceEpoch],
+    )).single;
+    final requests = row['requests'] as int;
+    final releases = row['releases'] as int;
+    return requests == 0 && releases == 0
+        ? null
+        : (requests: requests, releases: releases);
+  }
 
   Future<void> configure({
     required bool enabled,
@@ -106,6 +143,8 @@ class BedtimeScheduler {
           ? CoolingAnchor.start
           : CoolingAnchor.request,
       rules: await _rules(tx),
+      includeInRecap:
+          (await tx.query('bedtime_recap_option')).single['enabled'] == 1,
     );
   });
 

@@ -32,7 +32,7 @@ class _BedtimePageState extends State<BedtimePage> {
   late Future<BedtimeStatus> current = status();
   late Future<BedtimeConfig> settings = config();
   late Future<List<Map<String, Object?>>> apps = selectedApps();
-  late final artwork = loadAvatar();
+  late final artwork = loadArtwork();
   late final daily = todayCounts();
   late Future<bool> service = readService();
   Timer? tick;
@@ -64,13 +64,16 @@ class _BedtimePageState extends State<BedtimePage> {
     return scheduler.config();
   }
 
-  Future<Widget> loadAvatar() async {
+  Future<({Uint8List? avatar, Uint8List? portrait, Uint8List? background})>
+  loadArtwork() async {
     final chat = ChatStore(widget.db);
     await chat.initialize();
-    final bytes = await chat.art(await chat.activePersonaId(), 'avatar');
-    return bytes == null
-        ? const Icon(Icons.nightlight_round, size: 42)
-        : CircleAvatar(radius: 28, backgroundImage: MemoryImage(bytes));
+    final persona = await chat.activePersonaId();
+    return (
+      avatar: await chat.art(persona, 'avatar'),
+      portrait: await chat.art(persona, 'portrait'),
+      background: await chat.art(persona, 'background'),
+    );
   }
 
   Future<Map<String, Object?>> todayCounts() async {
@@ -322,6 +325,19 @@ class _BedtimePageState extends State<BedtimePage> {
   }
 
   Widget nightStatus() => FutureBuilder(
+    future: artwork,
+    builder: (context, images) => nightPanel(
+      images.data?.avatar,
+      images.data?.portrait,
+      images.data?.background,
+    ),
+  );
+
+  Widget nightPanel(
+    Uint8List? avatar,
+    Uint8List? portrait,
+    Uint8List? background,
+  ) => FutureBuilder(
     future: current,
     builder: (context, snapshot) {
       if (snapshot.hasError) return const Text('无法读取本地作息状态。');
@@ -333,14 +349,19 @@ class _BedtimePageState extends State<BedtimePage> {
       final remaining = window?.ends.difference(now).inMinutes.clamp(0, 1440);
       final yes = readyAt != null && !now.isBefore(readyAt);
       return Panel(
+        background: background == null
+            ? null
+            : ResizeImage(MemoryImage(background), width: 1100),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FutureBuilder(
-              future: artwork,
-              builder: (_, art) =>
-                  art.data ?? const Icon(Icons.nightlight_round, size: 42),
-            ),
+            if (avatar == null)
+              const Icon(Icons.nightlight_round, size: 42)
+            else
+              CircleAvatar(
+                radius: 28,
+                backgroundImage: ResizeImage(MemoryImage(avatar), width: 112),
+              ),
             section(
               context,
               window == null
@@ -350,6 +371,14 @@ class _BedtimePageState extends State<BedtimePage> {
                   : '今晚休息',
             ),
             if (window != null && !state.released) ...[
+              if (portrait != null)
+                Image.memory(
+                  portrait,
+                  height: 120,
+                  cacheWidth: 240,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
               Text(
                 '距离恢复约 $remaining 分钟 · ${stamp(window.ends.toIso8601String())}',
               ),
@@ -595,6 +624,14 @@ class _BedtimePageState extends State<BedtimePage> {
                         }
                       },
               ),
+            ),
+            SwitchListTile(
+              title: const Text('在每日总结中显示作息次数'),
+              subtitle: const Text('仅在本地总结记录普通解除申请和解除的次数'),
+              value: value.includeInRecap,
+              onChanged: busy
+                  ? null
+                  : (enabled) => run(() => scheduler.includeInRecap(enabled)),
             ),
             section(context, '作息管理应用'),
             FutureBuilder(

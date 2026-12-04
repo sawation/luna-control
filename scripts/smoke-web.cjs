@@ -67,6 +67,7 @@ async function smoke(browser, width) {
       await page.getByText(/今日各时间池用量/).waitFor();
       await page.getByText(/近七日用量/).waitFor();
       assert.equal(await page.getByRole('progressbar').count(), 8);
+      await page.screenshot({ path: resolve(screenshotDir, `v4-usage-${width}.png`) });
       await pool.getByRole('button', { name: '时间池操作' }).click();
       await page.getByRole('menuitem', { name: '申请额外时间' }).click();
       await dialogText.click();

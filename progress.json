@@ -57,7 +57,7 @@
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
     "flutter_test": "28 passed in full suite; 10 startup/task/usage tests passed after recap scheduling adjustment; analysis clean",
-    "web_release": "latest build and 390/1280 offline Chromium smoke passed; desktop file picker grades N1 practice, shows usage graphs and previews an AI time review without changing the quota",
+    "web_release": "Latest recap commit built and passed 390/1280 offline Chromium; desktop validates N1, quota preview and chart; three genuine screenshots written",
     "android_timeline": "Java synthetic events passed with javac 21",
     "android_apk": "Gradle after NDK extraction exhausted disk in BLE dependency transform, and in secure-storage dependency transform after cleanup and single-worker retry; V4 artifact absent",
     "real_ai": "not run",
@@ -67,9 +67,9 @@
     "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending",
     "usage_graphs": "6 focused task/usage tests passed, including replay and the seven-day zero/inter-day samples; analysis clean"
   },
-  "last_commit": "061b79eca5552f2c8de7be3bf37f41f4a21dd8b4",
+  "last_commit": "8a7e721b76d4cc1666eba616aa19a3adaf05b215",
   "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
-  "updated_at": "2026-12-04T00:29:12+00:00",
+  "updated_at": "2026-12-04T00:30:41+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

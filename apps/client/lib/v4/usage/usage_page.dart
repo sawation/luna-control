@@ -8,8 +8,11 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../../ui.dart';
 import '../chat/shared.dart';
+import '../chat/store.dart';
+import '../providers.dart';
 import 'rewards.dart';
 import 'store.dart';
+import 'time_review.dart';
 import 'windows_monitor.dart';
 
 class UsagePage extends StatefulWidget {
@@ -138,6 +141,8 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
       await action();
     } on FormatException catch (error) {
       if (mounted) setState(() => status = error.message);
+    } on ProviderError catch (error) {
+      if (mounted) setState(() => status = error.message);
     } catch (_) {
       if (mounted) setState(() => status = '无法完成额度操作，请检查规则或系统权限。');
     } finally {
@@ -194,11 +199,53 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
     if (parsed is! Map<String, dynamic>) {
       throw const FormatException('请选择审批 JSON 对象。');
     }
+    UsageStore.validateReview(parsed);
     if (!mounted ||
         !await confirmChatAction(context, '应用时间审批', text, action: '确认审批')) {
       return;
     }
     await store.review(parsed, DateTime.now());
+  }
+
+  Future<void> askAI(UsageRow row) async {
+    final id = row['id'] as String;
+    final input = await makeTimeReviewRequest(store, id, DateTime.now());
+    final chat = ChatStore(widget.db);
+    final provider = aiProvider(await chat.setting('provider', 'manual'));
+    if (!mounted) return;
+    final preview = ManualProvider.exportRequest(input);
+    if (provider is ManualProvider || provider is MockProvider) {
+      if (await confirmChatAction(context, '预览审批资料', preview, action: '复制')) {
+        await Clipboard.setData(ClipboardData(text: preview));
+        if (mounted) setState(() => status = '已复制审批资料，可粘贴回复 JSON。');
+      }
+      return;
+    }
+    if (provider is GrokSubscriptionProvider) {
+      throw ProviderError(provider.status);
+    }
+    if (!await confirmChatAction(
+      context,
+      '确认发送给 ${provider.name}',
+      preview,
+      action: '发送审批申请',
+    )) {
+      return;
+    }
+    final proposal = await readTimeReview(
+      provider.streamReply(input.approvedForTransfer()),
+      id,
+    );
+    if (!mounted ||
+        !await confirmChatAction(
+          context,
+          '应用时间审批',
+          const JsonEncoder.withIndent('  ').convert(proposal),
+          action: '确认审批',
+        )) {
+      return;
+    }
+    await store.review(proposal, DateTime.now());
   }
 
   Future<void> settings(UsageRow row) async {
@@ -372,6 +419,7 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
                       : ''}',
                 ),
                 trailing: PopupMenuButton<String>(
+                  tooltip: '时间池操作',
                   enabled: !busy,
                   onSelected: (action) => perform(() async {
                     switch (action) {
@@ -424,8 +472,15 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
             ListTile(
               title: Text('${entry['minutes']} 分钟 · ${entry['reason']}'),
               subtitle: SelectableText(
-                '编号 ${entry['id']}\n${const {'pending': '待处理', 'approve': '批准', 'partial_approve': '部分批准', 'deny': '拒绝'}[entry['state']]} ${entry['response'] ?? ''}',
+                '编号 ${entry['id']}\n${const {'pending': '待处理', 'approve': '批准', 'partial_approve': '部分批准', 'deny': '拒绝'}[entry['state']]} ${entry['response'] ?? ''}'
+                '${entry['suggestion'] == null ? '' : "\n${entry['suggestion']}"}',
               ),
+              trailing: entry['state'] == 'pending'
+                  ? TextButton(
+                      onPressed: busy ? null : () => perform(() => askAI(entry)),
+                      child: const Text('AI 审批'),
+                    )
+                  : null,
             ),
           if (value.history.isNotEmpty) section(context, '使用历史'),
           for (final day in value.history)

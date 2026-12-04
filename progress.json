@@ -34,7 +34,8 @@
     "Reproducible Android ARM64 build and native component compilation checks",
     "Migrate V1 review notes and signed point entries without replaying rewards; encrypted restore retains deduplication",
     "Imported N1 mock practice, atomic local scoring, corrections, and daily/weekly accuracy",
-    "Android limit overlay shows app and pool names, base and adjusted budget, used and remaining time"
+    "Android limit overlay shows app and pool names, base and adjusted budget, used and remaining time",
+    "Opt-in AI time review preview and streamed structured proposal, with manual export and transactional safeguards"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -53,7 +54,7 @@
   "test_results": {
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
-    "flutter_test": "26 passed in full suite; static analysis clean",
+    "flutter_test": "27 passed in full suite; static analysis clean; AI review tested with synthetic reply fragments only",
     "web_release": "build and 390/1280 Chromium smoke passed offline; desktop file picker imports and grades N1 practice",
     "android_timeline": "Java synthetic events passed with javac 21",
     "android_apk": "Gradle passed NDK extraction; dependency transform hit cloud disk limit; V4 artifact absent",
@@ -63,9 +64,9 @@
     "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested",
     "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending"
   },
-  "last_commit": "6322141a10eefbfbc5ecb2d2ecd45f7166f74214",
+  "last_commit": "58ab90622150fb8333857c9a18af997af2b57154",
   "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
-  "updated_at": "2026-12-04T00:08:45+00:00",
+  "updated_at": "2026-12-04T00:14:02+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

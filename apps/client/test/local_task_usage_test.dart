@@ -3,6 +3,7 @@ import 'package:luna_control/v4/chat/store.dart';
 import 'package:luna_control/v4/tasks/store.dart';
 import 'package:luna_control/v4/usage/rewards.dart' show applyAdjustment;
 import 'package:luna_control/v4/usage/store.dart';
+import 'package:luna_control/v4/usage/time_review.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -22,6 +23,55 @@ void main() {
   });
 
   tearDown(() => db.close());
+
+  test(
+    'AI time-review preview is bounded to one request and reply applies once',
+    () async {
+      await usage.configure(
+        reset: 0,
+        rewardCap: 15,
+        deductCap: 5,
+        exempt: false,
+      );
+      await usage.savePool('fun', '影音', 30, 0);
+      await usage.request('fun', 5, '另一个申请的内容', now);
+      final id = await usage.request('fun', 20, '完成练习', now);
+      final chat = ChatStore(db);
+      await chat.initialize();
+      final persona = await chat.savePersona({
+        'name': 'Luna',
+        'time': '根据正确率审批',
+      });
+      await chat.selectPersona(persona);
+      await chat.saveMemory('用户偏好', '保留在本地的记忆', '私用');
+
+      final input = await makeTimeReviewRequest(usage, id, now);
+      expect(input.allowTransfer, isFalse);
+      expect(input.persona, '根据正确率审批');
+      expect(input.message, contains('"maximum_approvable_minutes": 15'));
+      expect(input.message, contains('完成练习'));
+      expect(input.message, isNot(contains('另一个申请的内容')));
+      expect(input.message, isNot(contains('保留在本地的记忆')));
+
+      await expectLater(
+        readTimeReview(Stream.value('{"request_id":"elsewhere"}'), id),
+        throwsFormatException,
+      );
+      final reply = Stream.fromIterable([
+        '{"action":"review_app_time_request","request_id":"$id",',
+        '"decision":"partial_approve","approved_minutes":10,"reason":"允许十分钟"}',
+      ]);
+      final proposal = await readTimeReview(reply, id);
+      expect((await usage.balances(now)).single['bonus'], 0);
+      await usage.review(proposal, now);
+      expect((await usage.balances(now)).single['bonus'], 10);
+      await expectLater(usage.review(proposal, now), throwsFormatException);
+      await expectLater(
+        makeTimeReviewRequest(usage, id, now),
+        throwsFormatException,
+      );
+    },
+  );
 
   test(
     'N1 mock grades a complete submission locally and rolls back bad input',

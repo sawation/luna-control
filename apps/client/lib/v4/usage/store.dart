@@ -266,7 +266,7 @@ class UsageStore {
     return id;
   }
 
-  Future<void> review(Map<String, dynamic> command, DateTime now) async {
+  static void validateReview(Map<String, dynamic> command) {
     const allowed = {
       'action',
       'request_id',
@@ -278,14 +278,24 @@ class UsageStore {
     if (command.keys.any((k) => !allowed.contains(k)) ||
         command['action'] != 'review_app_time_request' ||
         command['request_id'] is! String ||
+        !const {
+          'approve',
+          'partial_approve',
+          'deny',
+        }.contains(command['decision']) ||
         command['approved_minutes'] is! int ||
         command['reason'] is! String ||
         (command['reason'] as String).trim().isEmpty ||
         (command['reason'] as String).length > 2000 ||
         (command.containsKey('suggestion') &&
-            command['suggestion'] is! String)) {
+            (command['suggestion'] is! String ||
+                (command['suggestion'] as String).length > 2000))) {
       throw const FormatException('审核指令格式错误');
     }
+  }
+
+  Future<void> review(Map<String, dynamic> command, DateTime now) async {
+    validateReview(command);
     final day = await today(now);
     await db.transaction((tx) async {
       final rows = await tx.query(

@@ -11,6 +11,7 @@
 | `apps/client/lib/v4/tasks/` | 任务、证明、奖励与虚拟计时 |
 | `apps/client/lib/v4/vault/` | 加密献礼、去重、抽取与图库备份 |
 | `apps/client/lib/v4/usage/` | 本机额度、审批、记录和 Windows 采样 |
+| `apps/client/lib/v4/usage/time_review.dart` | 应用时间审批资料预览与回复格式校验 |
 | `apps/client/android/app/src/main/` | Android 系统使用事件和截图保护 |
 | `apps/client/windows/runner/` | Windows 窗口采样、原生桥接和保护 |
 | `apps/client/lib/ble/` | BLE 适配器和本地历史 |

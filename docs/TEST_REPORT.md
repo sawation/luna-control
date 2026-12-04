@@ -4,13 +4,13 @@
 | --- | --- |
 | 第一阶段后端兼容 | `.venv/bin/python -m pytest -q backend/tests`，5 项通过。 |
 | Flutter 静态分析 | Flutter 3.50.1 / Dart 3.14，`flutter analyze --no-pub` 无问题。 |
-| Flutter 自动化 | `flutter test --no-pub --reporter expanded` 42 项通过。覆盖本地启动、人格角色、作息时段和冷静期、权限边界、晚安话资料选择、离线计时和任务奖励、应用配额账本、图库和普通加密备份、SIWC 协议及模拟 BLE。在 `America/New_York` 下另跑了 13 项任务、用量和作息测试。 |
+| Flutter 自动化 | `flutter test --no-pub --reporter expanded` 44 项通过。包括 Luna Windows 横幅的实际按钮操作和模拟原生回调。回归覆盖安全退出、白名单、移除应用、采样失败、到点解除、旧回调拒绝以及每日额度独立。 |
 | 浏览器端到端 | `flutter build web --no-pub --no-web-resources-cdn` 成功。Chromium 禁止所有外部请求后，在 390 / 1280 像素分别打开本地首页、查看任务和备份入口并接入模拟设备，显示 78% 电量。桌面尺寸完成 N1 题库导入及订正、时间池和用量图、额外时间审批预览、工作日作息实例、角色卡导入采用与导出验证，以及加密学习资料交换。 |
 | Android 前台事件算法 | 用 JDK 21 和 `scripts/test-android-timeline.sh` 运行 Java 构造事件，通过锁屏、屏幕关闭、后台事件、暂停和关机验证。UsageStatsManager 的实体设备验证待做。 |
 | Android 原生组件编译 | 项目 Kotlin 源码使用 Android SDK 36 和 Flutter 3.50.1 Android embedding 通过编译，资源通过 `aapt2 compile`。NDK r28b 另行构建 JNI 依赖并确认产物为 Android ARM64 ELF。 |
-| Android APK | Gradle 越过 NDK 解压后，在 `:bluetooth_low_energy_android` 转换依赖时耗尽云端磁盘。回收生成缓存并用单 worker 重试后，仍在 `:flutter_secure_storage` 的依赖转换写满磁盘。独立探测的官方 Flutter Maven 返回 HTTP 403。本轮未生成 V4 APK。仓库提供 `scripts/build-android-arm64.sh`。 |
-| Windows 原生组件编译 | 使用 Debian 的 MinGW-w64 GCC 12 和相同 Flutter 引擎修订的官方头文件，将 Win32 前台采样、托盘、原图确认及 Flutter 窗口桥接编译为 `pe-x86-64` 对象。Windows 插件链接、可运行 EXE 和系统行为仍需 Windows 主机。仓库提供 `scripts/build-windows.ps1`。 |
-| 安装交付脚本 | Android 通过 Bash 语法检查，当前主机预检返回两个官方 Flutter Maven 构件 403。Windows 用官方 PowerShell 7.4.13 在 Linux 验证：x64 和 ARM64 的测试目录生成包含插件 DLL 的 ZIP，CRC 与 SHA-256 通过，并拒绝错误的 x86 PE 标识。测试目录使用合成文件，Windows 原生构建和安装待验证。 |
+| Android APK | 先前的常规构建受 Gradle 缓存和 Flutter Maven HTTP 403 限制。后续使用已缓存引擎和单 ABI 工具链实际完成 Gradle Release 构建。内部测试 APK `4.0.0-dev.1` 已交付。Android Debug 证书的 v2 签名、包名、ARM64 ELF、ZIP 完整性和 16 KiB 对齐通过。小米真机安装待验证。 |
+| Windows 原生组件编译 | 使用 MinGW-w64 GCC 12、GNU assembler 和同版本 Flutter Windows 头文件，把作息窗口、前台采样和 Flutter 入口桥接编译为 x64 COFF 对象。Windows 插件链接、窗口交互、实际 EXE 和安装待验证。 |
+| Windows 打包脚本 | 官方 PowerShell 7.4.13 在 Linux 验证合成 x64 和 ARM64 测试目录。生成的 ZIP 保留插件 DLL，归档字节、CRC 和 SHA-256 一致。错误的 x86 标识以及 EXE 与插件 DLL 架构不一致均被拒绝。 [PowerShell 发行版本](https://github.com/PowerShell/PowerShell/releases/tag/v7.4.13) |
 | Windows 软限额 | Flutter 平台通道替身验证拖长采样不计时、托盘不可用时 Luna 仍提示、切回 Luna 后提醒保留、手动解除、仅关闭提示、跨日及改绑时间池不会误解除。Windows 原生托盘行为待实机验证。 |
 | 平台提醒 | Java 测试覆盖时区变化后的旧闹钟、同一日期与时间段的去重、夏令时跳过不存在的时间及过期提醒。Android Kotlin 桥接通过单独编译。Flutter 平台替身验证 Android 拒绝通知后仍记录本地提醒，以及 Windows 同一日期与时间段只排一次系统提醒。Windows 托盘范围调整通过 MinGW-w64 编译。 |
 | 离线学习资料交换 | 两个独立 SQLite 工作区完成加密导出及合并。验证重复导入幂等、不同答案保留接收端题目、已有答题及进度保留、交换包只有允许的文字字段。 |

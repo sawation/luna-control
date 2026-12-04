@@ -4,7 +4,7 @@
 
 Android 使用 Flutter 3.50.1、Dart 3.14、JDK 21、SDK Platform 35 和 36、Build Tools 36.0.0、CMake 3.22.1 及 NDK 28.2.13676358。从仓库根目录运行 `bash scripts/build-android-arm64.sh --check-host` 检查工具链、磁盘与官方 Flutter Maven。需要将构建放到空间较大的盘时，可在本次进程中设置 `GRADLE_USER_HOME` 和 `TMPDIR`。运行 `bash scripts/build-android-arm64.sh` 构建，脚本核验调试包签名、应用 ID 和 ARM64 ABI，并输出 SHA-256。安装前先在旧版导出已有数据。
 
-Windows 安装 Flutter 3.50.1、Visual Studio C++ 桌面开发工作负载、Windows SDK 和 PowerShell 7。从仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。压缩包和 SHA-256 文件写入 `apps/client/build/deliverables`。完整解压后打开 `luna_control.exe`，保留同目录的 DLL 和 `data`。可以用 `-BundleDirectory` 重新打包已构建的完整 Release 目录。
+Windows 安装 Flutter 3.50.1、Visual Studio C++ 桌面开发工作负载、Windows SDK 和 PowerShell 7。从仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。压缩包和 SHA-256 文件写入 `apps/client/build/deliverables`。脚本核对 EXE 和根目录 DLL 都为同一架构，并用 SHA-256 对照 ZIP 内的运行文件与构建输出。完整解压后打开 `luna_control.exe`，保留同目录的 DLL 和 `data`。可以用 `-BundleDirectory` 重新打包已构建的完整 Release 目录。 [Flutter Windows 部署说明](https://docs.flutter.dev/deployment/windows)
 
 ## 小米 11 / MIUI 13
 
@@ -35,5 +35,7 @@ ChatGPT 的端到端测试需由用户操作客户端中的系统浏览器。确
 ## 作息限制与角色对话补验
 
 - Android 在「应用时间 → 作息限制」选中无害的第三方测试游戏，配置近两分钟内的时段及恢复点，分别测试当日限额打开和关闭。验证断网、灭屏、权限撤销、重启、时区变化、取消、二次确认、正常恢复及「立即安全退出作息」。在横屏及大字体下验证顶部的安全退出始终可操作，包括晚安话正在生成时。通信、系统设置和闹钟不应出现作息覆盖。
-- Windows 在无日用量追踪下启用作息，验证托盘消息、Luna 内提示及进入作息页。测试休眠唤醒和继续使用前台应用，随后在日限额和作息同时触发的情况下分别解除。
+- Windows 关闭日用量追踪，在「应用时间 → 作息限制」选中一个普通第三方娱乐应用，设置当前时段和近处结束点。断网、最小化 Luna，验证原生提示仅出现在该前台窗口的工作区范围内，保留 Alt+Tab、系统菜单和原应用输入。用原生按钮或标题栏关闭一次，再用 Luna 横幅按钮验证另一次。核对安全退出即时生效，同一作息时段仅写一次解除记录。
+- 分别切换未选应用、用户白名单、浏览器、通信应用、管理员工具、锁屏和 UAC 安全界面。确认提示消失，窗口和未保存工作得以保留。验证移除应用、关闭限制、系统时钟变化、休眠恢复、应用退出、次日自动解除以及两个 DPI 不同的显示器。置顶、独占全屏、尺寸不足、进程权限无法验证时允许退回 Luna 内的提示。
+- 将日限额设为零，使同一娱乐应用同时满足日额度与作息。先退出作息，日额度仍可单独解除。再从「应用时间」解除当日额度，仍有效的作息继续显示。阻断 Dart 续期或结束进程后检查原生提示及时消失。原生交互需在 Windows 上实际验收。
 - 角色对话先使用本地模式导入自建的 V2/V3 JSON 或未压缩 PNG 角色元数据，试用风格编辑、明确认可或撤回示例，再在授权流程中核对发送预览。只有所有者实际授权后才做真实模型对话对比。

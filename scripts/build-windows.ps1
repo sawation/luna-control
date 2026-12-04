@@ -48,21 +48,35 @@ foreach ($name in $required) {
     }
 }
 
-$reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead((Join-Path $bundle 'luna_control.exe')))
-try {
-    if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'The runner is not a Windows executable.' }
-    $reader.BaseStream.Position = 60
-    $peOffset = $reader.ReadUInt32()
-    if ($peOffset -gt ($reader.BaseStream.Length - 6)) { throw 'Invalid executable header.' }
-    $reader.BaseStream.Position = $peOffset
-    if ($reader.ReadUInt32() -ne 0x4550) { throw 'Invalid executable header.' }
-    $architecture = switch ($reader.ReadUInt16()) {
-        0x8664 { 'x64' }
-        0xAA64 { 'arm64' }
-        default { throw 'The Luna Control runner must be x64 or ARM64.' }
+function Read-PeArchitecture([string]$Path) {
+    $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($Path))
+    try {
+        if ($reader.BaseStream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D) {
+            throw "Invalid PE image: $Path"
+        }
+        $reader.BaseStream.Position = 60
+        $peOffset = $reader.ReadUInt32()
+        if ($peOffset -lt 64 -or $peOffset -gt ($reader.BaseStream.Length - 6)) {
+            throw "Invalid PE header offset: $Path"
+        }
+        $reader.BaseStream.Position = $peOffset
+        if ($reader.ReadUInt32() -ne 0x4550) { throw "Invalid PE header: $Path" }
+        switch ($reader.ReadUInt16()) {
+            0x8664 { 'x64' }
+            0xAA64 { 'arm64' }
+            default { throw "Unsupported Windows architecture: $Path" }
+        }
+    } finally {
+        $reader.Dispose()
     }
-} finally {
-    $reader.Dispose()
+}
+
+$architecture = Read-PeArchitecture (Join-Path $bundle 'luna_control.exe')
+$libraries = @(Get-ChildItem -LiteralPath $bundle -Filter '*.dll' -File)
+foreach ($library in $libraries) {
+    if ((Read-PeArchitecture $library.FullName) -ne $architecture) {
+        throw "Runtime DLL architecture differs from the runner: $($library.Name)"
+    }
 }
 
 $relative = [System.IO.Path]::GetRelativePath($bundle, $OutputDirectory)
@@ -77,9 +91,17 @@ try {
     [System.IO.Compression.ZipFile]::CreateFromDirectory($bundle, $temporary)
     $archive = [System.IO.Compression.ZipFile]::OpenRead($temporary)
     try {
-        foreach ($name in $required) {
+        foreach ($name in ($required + $libraries.Name | Select-Object -Unique)) {
             $entry = $archive.GetEntry($name)
             if (!$entry -or $entry.Length -eq 0) { throw "Archive validation failed: $name" }
+            $entryStream = $entry.Open()
+            try {
+                $actual = (Get-FileHash -InputStream $entryStream -Algorithm SHA256).Hash
+                $expected = (Get-FileHash -LiteralPath (Join-Path $bundle $name) -Algorithm SHA256).Hash
+                if ($actual -ne $expected) { throw "Archive contents differ: $name" }
+            } finally {
+                $entryStream.Dispose()
+            }
         }
     } finally {
         $archive.Dispose()

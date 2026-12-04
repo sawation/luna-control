@@ -1,12 +1,12 @@
 {
   "current_stage": 6,
-  "current_task": "Native installation and live provider acceptance remain open after verified offline RP and bedtime delivery",
+  "current_task": "Windows bedtime visible in selected foreground window; native install and OS acceptance pending",
   "stage_status": {
     "2": "offline_startup_verified_siwc_protocol_tested_live_account_pending",
     "3": "local_persona_and_rp_tested_live_model_comparisons_pending",
-    "4": "local_bedtime_and_android_game_overlay_windows_soft_notice_native_acceptance_pending",
+    "4": "local_bedtime_and_windows_scoped_prompt_verified_in_fixtures_native_acceptance_pending",
     "5": "simulated_ble_verified_physical_pending",
-    "6": "browser_automated_and_android_component_tests_verified_installers_pending"
+    "6": "android_test_apk_delivered_windows_portable_packaging_contract_verified_native_link_pending"
   },
   "baseline_commit": "52a8995a02a64b7d76f6da82047741635cdf8a5f",
   "branch": "development/v4-local-first",
@@ -52,20 +52,22 @@
     "Per-request goodnight field choices and bounded text preview with local failure fallback",
     "Independent safety exit during optional generation, expired cooling cleanup and top-positioned Android exit action",
     "Private local artwork and optional audit counts for bedtime, excluding voluntary reasons",
-    "Chromium offline product smoke tests at 390/1280 including real V2 character-card import/export and bedtime configuration; verified screenshot capture"
+    "Chromium offline product smoke tests at 390/1280 including real V2 character-card import/export and bedtime configuration; verified screenshot capture",
+    "Built and privately delivered a debug-signed Android ARM64 AOT test APK",
+    "Windows foreground-scoped native bedtime prompt with immediate independent safety exit and auto-expiry",
+    "Windows portable packaging rejects mismatched DLL architectures and verifies archived runtime bytes"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
     "Confirm xAI authorization for Luna Control and implement Grok when approved",
     "Verify on-device Android limits, phone permissions, system notices, source removal and Windows usage notices",
-    "Complete Windows enforcement and scheduled delivery when the process is closed",
+    "Validate Windows required-app exclusions, focus and DPI on-device; scheduled notices after process exit remain pending",
     "Migrate old media; finish listening playback and formal mock exams, AI summaries and device sync",
-    "Build Android APK and Windows EXE; run MIUI, physical BLE and display protection checks",
+    "Build Windows EXE and verify MIUI Android test APK, physical BLE and display protection as authorized",
     "Validate authorized RP comparisons, finish supported Grok model settings and review additional character-card metadata interoperability",
-    "Validate Android MIUI and Windows bedtime after suspend/restart and permission loss; implement Windows native fullscreen and protected non-game entertainment where safely supported"
+    "Verify Windows native bedtime after sleep/restart and clock changes; verify Android MIUI and protected non-game entertainment support"
   ],
   "blockers": [
-    "Android Gradle dependency transform ran out of cloud disk; direct Flutter Maven returned HTTP 403",
     "Full Windows Flutter/plugin linking, EXE and Windows native API verification require a Windows host",
     "Owner OAuth session needed for ChatGPT and official app/billing eligibility needed for Grok",
     "MIUI 13 and physical Bluetooth acceptance requires authorized owner-operated hardware"
@@ -73,17 +75,17 @@
   "test_results": {
     "backend_baseline": "5 passed",
     "flutter_analyze": "no issues",
-    "flutter_test": "42 tests passed on fd353e3; 13 focused task/usage/bedtime tests independently passed in America/New_York",
+    "flutter_test": "44 tests passed, including Windows banner interaction and mocked native presentation/release",
     "web_release": "fd353e3 Web build passed. Chromium 390/1280 passed with external requests blocked, including desktop bedtime setup, V2 card import/export round trip and encrypted learning exchange.",
     "android_timeline": "Java synthetic events passed with javac 21",
-    "android_apk": "Gradle after NDK extraction exhausted disk in BLE dependency transform, and in secure-storage dependency transform after cleanup and single-worker retry; V4 artifact absent",
+    "android_apk": "Gradle Release built from the pinned cached Flutter engine and ARM64 JNI; APK 41550758 bytes, package app.lunacontrol.luna_control, Android Debug APK v2 signature verified, SHA-256 858f03ee2cc84d4408e04873c3b53920bed204afeadeb72a928e3622f8a04a5b; already delivered privately, MIUI installation pending",
     "real_ai": "not run",
     "real_devices": "not run",
     "android_native": "Kotlin sources and aapt2 resources compiled; JNI Android ARM64 ELF built with NDK r28b",
     "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested",
-    "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending",
+    "windows_native": "Windows bedtime prompt, foreground eligibility and Flutter runner bridge compiled to x64 COFF with MinGW GCC 12; full linking and Windows OS runtime pending",
     "usage_graphs": "6 focused task/usage tests passed, including replay and the seven-day zero/inter-day samples; analysis clean",
-    "build_handoff": "Android --check-host verified JDK/components, 847 MiB free and official Flutter Maven 403; no repeated Gradle build. Windows PowerShell bundle ZIP/CRC/SHA-256 checked with synthetic fixtures; real Windows host pending",
+    "build_handoff": "PowerShell 7.4.13 Linux fixtures passed for x64 and ARM64 bundle DLLs, ZIP content SHA-256 and mismatched architecture rejection; full Windows build pending",
     "windows_soft_limit": "Platform channel fixture passed for foreground gaps, tray failure, dismissal, explicit release, stale day and pool reassignment; Flutter analysis clean",
     "local_exchange": "SQLite workstation merge and actual offline Chromium encrypted download/re-import passed",
     "backup_boundaries": "Five backup/vault tests passed including late-format rollback, device preference allowlist, invalid password, lost-image reward ID reservation and consumed views",
@@ -93,11 +95,12 @@
     "rp_offline": "9 focused tests covered RP, bedtime data consent, backup interoperability and fixed Chinese context without real inference",
     "bedtime_platform": "Current Kotlin sources compiled and Java synthetic timeline and reminder calendar passed. Physical Android/Windows testing pending.",
     "bedtime_recap": "Verified opt-in, local quota day cutoff, and exclusion of voluntary reasons; no live provider calls",
-    "cloud_runtime": "No paid services, public releases, live provider requests or real BLE operations used"
+    "cloud_runtime": "No paid services, public releases, live provider requests or real BLE operations used",
+    "windows_bedtime": "Flutter and SQLite fixtures passed for user-selected foreground scope, whitelist, handle loss, obsolete requests, scope change, immediate release, expiry and quota independence"
   },
-  "last_commit": "fd353e35be3c973705cc90947857cc2f680ebc1d",
-  "next_action": "Continue remaining platform and workflow gaps in IMPLEMENTATION_STATUS.md and BEDTIME_AND_RP_ACCEPTANCE.md. Android full build needs an authorized host with disk and Flutter Maven access; Windows packaging needs a Windows host. Owner OAuth and real hardware runs use AI_PROVIDERS.md and PLATFORM_TESTS.md.",
-  "updated_at": "2026-12-04T06:17:41Z",
+  "last_commit": "f81a89e475f8b6cd459e061ec8da2f936f5d0159",
+  "next_action": "Run the verified Windows build script on a Windows host, start the full Release bundle offline, and complete the Windows bedtime and quota cases in docs/PLATFORM_TESTS.md.",
+  "updated_at": "2026-12-04T10:55:04Z",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",
@@ -182,10 +185,10 @@
     },
     "4": {
       "bedtime_lock": {
-        "status": "local_schedule_and_recap_tested_android_game_overlay_windows_soft_notice_native_acceptance_pending",
+        "status": "windows_selected_foreground_prompt_implemented_and_cross_compiled_native_acceptance_pending",
         "spec": "docs/BEDTIME_AND_RP_ACCEPTANCE.md",
         "pending": [
-          "Windows fullscreen and supported Android non-game entertainment with protected essential functions",
+          "Verify Windows native foreground panel without stealing focus, secure desktop protection and DPI; Android ordinary entertainment support remains pending",
           "MIUI and Windows native acceptance for restart, sleep, permission revocation, time zones and independent overrides",
           "Live authorized goodnight inference without paid fallback"
         ]

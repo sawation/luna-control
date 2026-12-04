@@ -24,3 +24,8 @@
 ## 浏览器复现
 
 从 `apps/client` 运行 `flutter build web --no-web-resources-cdn`。启动本地静态文件服务器 `python3 -m http.server 7357 --bind 127.0.0.1 --directory apps/client/build/web`，该命令从仓库根目录运行。准备 Playwright 与 Chromium 后执行 `node scripts/smoke-web.cjs`。脚本会将 390 和 1280 像素的首页截图及桌面用量页面截图保存到 `.local`。
+
+## 新增作息及角色模块
+
+- 作息核心的 3 个 SQLite 测试通过，包含 `America/New_York` 本地时区、跨午夜、工作日/周末、临休和安全应用排除、真正关闭并重开数据库、两类冷静期、取消、边界、独立安全退出及与每日额度互不解除。
+- 角色对话与既有聊天的 8 项自动化通过。覆盖固定中文场景的开关、受限 JSON 文本组装、明确认可的示例按场景检索、消息删除时撤除示例、V2/V3 JSON 与 PNG 互通、过大/嵌套和截断的拒绝。未用外部真实模型对比。

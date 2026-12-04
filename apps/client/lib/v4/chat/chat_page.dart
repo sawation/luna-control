@@ -4,6 +4,8 @@ import 'package:sqflite_common/sqlite_api.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../providers.dart';
+import '../rp/engine.dart';
+import '../rp/settings_page.dart';
 import 'shared.dart';
 import 'store.dart';
 
@@ -17,14 +19,21 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage> {
   late final store = ChatStore(widget.db);
+  late final roleplay = RoleplayStore(widget.db);
   final draft = TextEditingController();
   final search = TextEditingController();
-  late final ready = store.initialize();
+  late final ready = initialize();
+  late final builtinSkill = rootBundle.loadString('assets/rp/SKILL.md');
   int thread = 2;
   int limit = 80;
   bool busy = false;
   String partial = '';
   String? error;
+
+  Future<void> initialize() async {
+    await store.initialize();
+    await roleplay.initialize();
+  }
 
   @override
   void dispose() {
@@ -61,21 +70,36 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<AIRequest> request(int message, String body) async {
-    final profile = await store.profile(await store.activePersonaId());
-    final messages = await store.history(thread, message);
+    final persona = await store.activePersonaId();
+    final profile = await store.profile(persona);
+    final preferences = await roleplay.preferences();
+    final messages = await store.history(thread, message, limit: preferences.enabled ? 6 : 40);
+    final memories = await store.relevantMemories(body);
+    final style = preferences.enabled
+        ? const RoleplayEngine().compose(
+            preferences: preferences,
+            builtinSkill: await builtinSkill,
+            profile: profile,
+            memories: memories,
+            examples: await roleplay.relevant(persona, preferences.mode, body),
+          )
+        : const <String, Object?>{};
     return AIRequest(
       message: body,
-      persona: [
+      roleplay: style,
+      persona: preferences.enabled ? '' : [
         for (final field in profile.entries)
           if (field.value.isNotEmpty)
             '${personaFields[field.key]}：${field.value}',
       ].join('\n'),
-      memories: await store.relevantMemories(body),
+      memories: preferences.enabled ? const [] : memories,
       history: [
         for (final item in messages)
           AIMessage(
             fromUser: item['role'] == 'user',
-            text: item['body'] as String,
+            text: preferences.enabled
+                ? String.fromCharCodes((item['body'] as String).runes.take(320))
+                : item['body'] as String,
           ),
       ],
     );
@@ -148,6 +172,29 @@ class _ChatPageState extends State<ChatPage> {
       switch (name) {
         case 'retry':
           await respond(id, body);
+        case 'regenerate':
+          final requestId = row['reply_to'];
+          final prior = await widget.db.query(
+            'v4_chat_messages', columns: ['body'],
+            where: 'id=? AND thread=? AND role=?', whereArgs: [requestId, thread, 'user'],
+          );
+          if (requestId is! int || prior.isEmpty) {
+            throw const FormatException('原消息已不存在。');
+          }
+          await respond(requestId, prior.single['body'] as String);
+        case 'like':
+          await roleplay.rate(id, true);
+        case 'dislike':
+          await roleplay.rate(id, false);
+        case 'learn':
+          if (!await confirmChatAction(
+            context, '加入本地风格库', '保存当前回复和对应提问的节选。之后可从相同场景检索。',
+            action: '认可并保存',
+          )) {
+            return;
+          }
+          final current = await roleplay.preferences();
+          await roleplay.approveExample(id, await store.activePersonaId(), current.mode);
         case 'copy':
           final input = await request(id, body);
           if (!mounted) return;
@@ -242,6 +289,13 @@ class _ChatPageState extends State<ChatPage> {
                               }
                             },
                     ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.tune),
+                  tooltip: '角色对话设置',
+                  onPressed: busy ? null : () => Navigator.push<void>(
+                    context, MaterialPageRoute(builder: (_) => RoleplaySettingsPage(db: widget.db)),
                   ),
                 ),
                 IconButton(
@@ -401,6 +455,13 @@ class _ChatPageState extends State<ChatPage> {
                       ],
                       if (!image)
                         const PopupMenuItem(value: 'edit', child: Text('编辑')),
+                      if (!user && !image) ...[
+                        const PopupMenuItem(value: 'like', child: Text('点赞')),
+                        const PopupMenuItem(value: 'dislike', child: Text('点踩')),
+                        const PopupMenuItem(value: 'learn', child: Text('认可并加入风格库')),
+                        if (row['reply_to'] != null)
+                          const PopupMenuItem(value: 'regenerate', child: Text('重新生成回复')),
+                      ],
                       const PopupMenuItem(value: 'delete', child: Text('删除')),
                     ],
                   ),

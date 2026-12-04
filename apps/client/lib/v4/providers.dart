@@ -19,15 +19,18 @@ class AIRequest {
     List<AIMessage> history = const [],
     List<String> tasks = const [],
     List<String> rewards = const [],
+    Map<String, Object?> roleplay = const {},
     this.allowTransfer = false,
   }) : memories = List.unmodifiable(memories),
        history = List.unmodifiable(history),
        tasks = List.unmodifiable(tasks),
-       rewards = List.unmodifiable(rewards);
+       rewards = List.unmodifiable(rewards),
+       roleplay = Map.unmodifiable(roleplay);
 
   final String message, persona;
   final List<String> memories, tasks, rewards;
   final List<AIMessage> history;
+  final Map<String, Object?> roleplay;
   final bool allowTransfer;
 
   AIRequest approvedForTransfer() => AIRequest(
@@ -37,6 +40,7 @@ class AIRequest {
     history: history,
     tasks: tasks,
     rewards: rewards,
+    roleplay: roleplay,
     allowTransfer: true,
   );
 
@@ -45,6 +49,7 @@ class AIRequest {
     if (memories.isNotEmpty) 'memories': memories,
     if (tasks.isNotEmpty) 'tasks': tasks,
     if (rewards.isNotEmpty) 'rewards': rewards,
+    if (roleplay.isNotEmpty) 'roleplay': roleplay,
   };
 
   List<Map<String, String>> get messages => [

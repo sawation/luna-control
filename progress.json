@@ -45,7 +45,8 @@
     "Android wall-clock and DST reminder deduplication; keep Windows quota notifications independent from reminder toggle",
     "Reviewed Bedtime/RP upstream source and licenses, including SelfLock minSdk 34 in real Gradle file",
     "Owner-selected V1 chat attachment migration with archive validation and idempotence",
-    "Persisted offline bedtime schedule, scoped overrides and two-mode cooling engine tested"
+    "Persisted offline bedtime schedule, scoped overrides and two-mode cooling engine tested",
+    "Independent roleplay modes, editable bundled Skill, explicit feedback/examples and bounded V2/V3 JSON & PNG interoperability in chat"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -82,11 +83,12 @@
     "backup_boundaries": "Five backup/vault tests passed including late-format rollback, device preference allowlist, invalid password, lost-image reward ID reservation and consumed views",
     "reminder_boundaries": "Java clock/timezone/DST tests passed, Android Kotlin source compiled, Windows tray handler cross-compiled and six focused Flutter notification/monitor tests passed",
     "legacy_media": "Four targeted tests passed for media migration, original bytes, local date/sender, excluding retracted records and offline startup",
-    "bedtime_core": "Three SQLite tests passed (America/New_York), including actual database reopen, independent daily quotas, weekday and overnight boundaries, exceptions, safety exit and explicit second confirmation"
+    "bedtime_core": "Three SQLite tests passed (America/New_York), including actual database reopen, independent daily quotas, weekday and overnight boundaries, exceptions, safety exit and explicit second confirmation",
+    "rp_offline": "8 focused tests passed with no real inference: fixed Chinese scenes, permission envelope, relevant style examples and bounded card round trips"
   },
-  "last_commit": "c552ecbba76735f51875a269608475af792833bb",
+  "last_commit": "3d2f53c16717ef3afb281cff09420726b6bc5cc4",
   "next_action": "Implement deterministic local bedtime schedule and cooling period state first, then independent local RP modules and platform/UI integration. See BEDTIME_AND_RP_ACCEPTANCE.md and existing real-device build blockers.",
-  "updated_at": "2026-12-04T05:45:07+00:00",
+  "updated_at": "2026-12-04T05:52:24+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",
@@ -160,7 +162,7 @@
   "stage_additions": {
     "3": {
       "rp_engine": {
-        "status": "requirements_recorded",
+        "status": "local_roleplay_card_feedback_ui_tested_real_model_and_per_model_configuration_pending",
         "spec": "docs/BEDTIME_AND_RP_ACCEPTANCE.md",
         "bundled_skill": "apps/client/assets/rp/SKILL.md",
         "pending": [

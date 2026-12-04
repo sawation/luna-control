@@ -209,6 +209,26 @@ class UsageStore {
     );
   }
 
+  Future<List<UsageRow>> recentDays(DateTime now) async {
+    final reset = (await settings())['reset_minute'] as int;
+    final today = quotaDay(now, reset);
+    final days = [
+      for (var offset = 6; offset >= 0; offset--)
+        dayKey(DateTime(today.year, today.month, today.day - offset)),
+    ];
+    final recorded = await db.rawQuery(
+      '''
+      SELECT day, SUM(used_ms) AS used FROM usage_daily
+      WHERE day BETWEEN ? AND ? GROUP BY day
+    ''',
+      [days.first, days.last],
+    );
+    final totals = {for (final row in recorded) row['day']: row['used']};
+    return [
+      for (final day in days) {'day': day, 'used': totals[day] ?? 0},
+    ];
+  }
+
   static int left(UsageRow pool) => max(
     0,
     max(

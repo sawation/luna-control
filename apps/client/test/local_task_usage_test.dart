@@ -185,6 +185,11 @@ void main() {
       await usage.ingest(from, to, samples);
       final rows = await db.query('usage_daily', orderBy: 'day');
       expect(rows.map((r) => r['used_ms']), [120000, 180000]);
+      final graph = await usage.recentDays(
+        DateTime.fromMillisecondsSinceEpoch(to),
+      );
+      expect(graph.map((day) => day['used']), [0, 0, 0, 0, 0, 120000, 180000]);
+      expect(graph.last['day'], '2026-12-04');
     },
   );
 

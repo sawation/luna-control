@@ -38,6 +38,7 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
 
   Future<_UsageView> load() async {
     await store.initialize();
+    final viewedAt = DateTime.now();
     final settings = await store.settings();
     var platformLimitAvailable = widget.windowsMonitor != null;
     var platformLimitRunning = platformLimitAvailable;
@@ -100,7 +101,8 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
       limitRunning: platformLimitRunning,
       permission: permission,
       sampled: current,
-      pools: await store.balances(DateTime.now()),
+      pools: await store.balances(viewedAt),
+      week: await store.recentDays(viewedAt),
       apps: await widget.db.query('usage_app', orderBy: 'name'),
       requests: await widget.db.query(
         'usage_request',
@@ -109,6 +111,25 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
       ),
       history: await widget.db.rawQuery(
         'SELECT day, pool, sum(used_ms) AS used FROM usage_daily GROUP BY day,pool ORDER BY day DESC LIMIT 35',
+      ),
+    );
+  }
+
+  Widget usageChart(String title, List<UsageRow> rows, String label) {
+    final longest = rows.fold(1, (high, row) => max(high, row['used'] as int));
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          section(context, title),
+          for (final row in rows) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text('${row[label]} · ${(row['used'] as int) ~/ 60000} 分钟'),
+            ),
+            LinearProgressIndicator(value: (row['used'] as int) / longest),
+          ],
+        ],
       ),
     );
   }
@@ -482,6 +503,12 @@ class _UsagePageState extends State<UsagePage> with WidgetsBindingObserver {
                     )
                   : null,
             ),
+          if (value.pools.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            usageChart('今日各时间池用量', value.pools, 'name'),
+            const SizedBox(height: 12),
+            usageChart('近七日用量', value.week, 'day'),
+          ],
           if (value.history.isNotEmpty) section(context, '使用历史'),
           for (final day in value.history)
             ListTile(
@@ -504,6 +531,7 @@ typedef _UsageView = ({
   bool permission,
   bool sampled,
   List<UsageRow> pools,
+  List<UsageRow> week,
   List<UsageRow> apps,
   List<UsageRow> requests,
   List<UsageRow> history,

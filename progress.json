@@ -35,7 +35,8 @@
     "Migrate V1 review notes and signed point entries without replaying rewards; encrypted restore retains deduplication",
     "Imported N1 mock practice, atomic local scoring, corrections, and daily/weekly accuracy",
     "Android limit overlay shows app and pool names, base and adjusted budget, used and remaining time",
-    "Opt-in AI time review preview and streamed structured proposal, with manual export and transactional safeguards"
+    "Opt-in AI time review preview and streamed structured proposal, with manual export and transactional safeguards",
+    "Local daily and seven-day usage graphs with quota-day grouping and zero days included"
   ],
   "pending_tasks": [
     "Actual ChatGPT account authorization, inference, scope, credits, token expiry and image/tool workflow tests",
@@ -57,16 +58,17 @@
     "flutter_test": "27 passed in full suite; static analysis clean; AI review tested with synthetic reply fragments only",
     "web_release": "build and 390/1280 Chromium smoke passed offline; desktop file picker imports and grades N1 practice",
     "android_timeline": "Java synthetic events passed with javac 21",
-    "android_apk": "Gradle passed NDK extraction; dependency transform hit cloud disk limit; V4 artifact absent",
+    "android_apk": "Gradle after NDK extraction exhausted disk in BLE dependency transform, and in secure-storage dependency transform after cleanup and single-worker retry; V4 artifact absent",
     "real_ai": "not run",
     "real_devices": "not run",
     "android_native": "Kotlin sources and aapt2 resources compiled; JNI Android ARM64 ELF built with NDK r28b",
     "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested",
-    "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending"
+    "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending",
+    "usage_graphs": "6 focused task/usage tests passed, including replay and the seven-day zero/inter-day samples; analysis clean"
   },
-  "last_commit": "58ab90622150fb8333857c9a18af997af2b57154",
+  "last_commit": "24e14d1e7c9c720418dde1d30f8d071810fe5bd7",
   "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
-  "updated_at": "2026-12-04T00:14:02+00:00",
+  "updated_at": "2026-12-04T00:20:29+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

@@ -8,7 +8,7 @@
 | 浏览器端到端 | `flutter build web --no-pub --no-web-resources-cdn` 成功。Chromium 禁止所有外部请求后，在 390 / 1280 像素分别打开本地首页、查看任务与备份入口并接入模拟设备，显示 78% 电量。在 1280 像素用文件选择器导入 N1 题库，提交、查看订正和本地正确率。 |
 | Android 前台事件算法 | 用 JDK 21 和 `scripts/test-android-timeline.sh` 运行 Java 构造事件，通过锁屏、屏幕关闭、后台事件、暂停和关机验证。UsageStatsManager 的实体设备验证待做。 |
 | Android 原生组件编译 | 项目 Kotlin 源码使用 Android SDK 36 和 Flutter 3.50.1 Android embedding 通过编译，资源通过 `aapt2 compile`。NDK r28b 另行构建 JNI 依赖并确认产物为 Android ARM64 ELF。 |
-| Android APK | Gradle 越过 NDK 解压后，在 `:bluetooth_low_energy_android` 转换依赖时耗尽云端磁盘。直连官方 Flutter Maven 另外返回 HTTP 403。本轮未生成 V4 APK。仓库提供 `scripts/build-android-arm64.sh`。 |
+| Android APK | Gradle 越过 NDK 解压后，在 `:bluetooth_low_energy_android` 转换依赖时耗尽云端磁盘。回收生成缓存并用单 worker 重试后，仍在 `:flutter_secure_storage` 的依赖转换写满磁盘。独立探测的官方 Flutter Maven 返回 HTTP 403。本轮未生成 V4 APK。仓库提供 `scripts/build-android-arm64.sh`。 |
 | Windows 原生组件编译 | 使用 Debian 的 MinGW-w64 GCC 12 和相同 Flutter 引擎修订的官方头文件，将 Win32 前台采样、托盘、原图确认及 Flutter 窗口桥接编译为 `pe-x86-64` 对象。Windows 插件链接、可运行 EXE 和系统行为仍需 Windows 主机。仓库提供 `scripts/build-windows.ps1`。 |
 | 本地系统提醒、限额和原图确认 | Windows 托盘、Android 后台提醒、无障碍限额和真实系统删除确认等行为均需在对应系统上验证。未操作真实相册文件。 |
 | 实际 ChatGPT / Grok 推理 | 未发送模型请求。ChatGPT 原生账号授权和 Grok 接入资格均待验证。 |

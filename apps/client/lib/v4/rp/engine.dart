@@ -43,6 +43,9 @@ class RoleplayStore {
       message INTEGER PRIMARY KEY REFERENCES v4_chat_messages(id) ON DELETE CASCADE,
       persona INTEGER NOT NULL, mode TEXT NOT NULL,
       prompt TEXT NOT NULL, reply TEXT NOT NULL, saved INTEGER NOT NULL)''');
+    await tx.execute('''CREATE TABLE IF NOT EXISTS rp_model_style (
+      provider TEXT NOT NULL, model TEXT NOT NULL, style TEXT NOT NULL,
+      PRIMARY KEY(provider, model))''');
   });
 
   Future<RpPreferences> preferences() async {
@@ -77,6 +80,40 @@ class RoleplayStore {
       'barred': value.barred.trim(),
       'skill': validateSkill(value.skill),
     });
+  }
+
+  Future<String> modelStyle(String provider, String model) async {
+    final rows = await db.query(
+      'rp_model_style',
+      columns: ['style'],
+      where: 'provider=? AND model=?',
+      whereArgs: [provider, model],
+    );
+    return rows.firstOrNull?['style'] as String? ?? '';
+  }
+
+  Future<void> setModelStyle(String provider, String model, String text) async {
+    final style = text.trim();
+    if (provider.isEmpty ||
+        model.isEmpty ||
+        model.length > 200 ||
+        style.length > 1000 ||
+        style.contains('\u0000')) {
+      throw const FormatException('模型风格须为 1000 字以内的文本。');
+    }
+    if (style.isEmpty) {
+      await db.delete(
+        'rp_model_style',
+        where: 'provider=? AND model=?',
+        whereArgs: [provider, model],
+      );
+    } else {
+      await db.insert('rp_model_style', {
+        'provider': provider,
+        'model': model,
+        'style': style,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   Future<void> rate(int message, bool good) => db.transaction((tx) async {
@@ -204,6 +241,7 @@ class RoleplayEngine {
     required Map<String, String> profile,
     required List<String> memories,
     required List<RpExample> examples,
+    String modelStyle = '',
   }) {
     if (!preferences.enabled) return {};
     final mode = preferences.mode;
@@ -230,6 +268,7 @@ class RoleplayEngine {
 
     include('user_language', _clip(preferences.style, 150));
     include('user_dislikes', _clip(preferences.barred, 150));
+    if (modelStyle.isNotEmpty) include('model_style', _clip(modelStyle, 150));
     include('persona', {
       for (final key in ['name', 'description', 'world', 'style'])
         if ((profile[key] ?? '').isNotEmpty) key: _clip(profile[key]!, 80),

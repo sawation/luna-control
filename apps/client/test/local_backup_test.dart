@@ -7,6 +7,7 @@ import 'package:luna_control/v4/chat/store.dart';
 import 'package:luna_control/v4/legacy_importer.dart';
 import 'package:luna_control/v4/local_backup.dart';
 import 'package:luna_control/v4/local_database.dart';
+import 'package:luna_control/v4/rp/engine.dart';
 import 'package:luna_control/v4/tasks/store.dart';
 import 'package:luna_control/v4/usage/store.dart';
 import 'package:luna_control/v4/vault/vault_crypto.dart';
@@ -24,13 +25,34 @@ void main() {
     );
     final source = await open('source');
     final target = await open('target');
+    final olderTarget = await open('older-target');
     addTearDown(source.close);
     addTearDown(target.close);
+    addTearDown(olderTarget.close);
     final chats = ChatStore(source);
     await chats.initialize();
     await chats.saveMemory('学习目标', '通过日语 N1', '日语');
     await chats.setSetting(PlatformReminders.optInSetting, 'on');
     await chats.setSetting('future_device_setting', 'never portable');
+    final roleplay = RoleplayStore(source);
+    await roleplay.initialize();
+    await roleplay.configure((
+      enabled: true,
+      mode: RpMode.study,
+      style: '自然口语',
+      barred: '',
+      skill: '学习监督',
+    ));
+    await roleplay.setModelStyle('chatgpt', 'chosen-model', '直接说明要点');
+    final request = await chats.saveMessage(
+      2,
+      '帮我复习敬语',
+      role: 'user',
+      state: 'saved',
+    );
+    await chats.finishReply(2, request, '用一句话练习。', 'manual');
+    final reply = (await chats.messages(2)).last['id'] as int;
+    await roleplay.approveExample(reply, 1, RpMode.study);
     final usage = UsageStore(source);
     await usage.initialize();
     await usage.setEnabled(true, DateTime.now());
@@ -52,6 +74,15 @@ void main() {
     final document = jsonDecode(
       utf8.decode(await openBackup(encrypted, password, header: header)),
     ) as Map<String, dynamic>;
+    final olderTables = Map<String, dynamic>.from(document['tables'] as Map)
+      ..removeWhere((name, _) => name.startsWith('rp_'));
+    final olderBackup = await sealBackup(
+      utf8.encode(jsonEncode({...document, 'tables': olderTables})),
+      password,
+      header: header,
+    );
+    await LocalBackup(olderTarget).restore(olderBackup, password);
+    expect((await RoleplayStore(olderTarget).preferences()).enabled, isFalse);
     document['tables']['study_attempt'] = [
       {'id': 1, 'unsupported_column': 'reject and roll back'},
     ];
@@ -77,6 +108,17 @@ void main() {
       'off',
     );
     expect(await ChatStore(target).setting('future_device_setting', ''), '');
+    final restoredRoleplay = RoleplayStore(target);
+    expect(await restoredRoleplay.preferences(), await roleplay.preferences());
+    expect(await restoredRoleplay.feedback(reply), 1);
+    expect(
+      await restoredRoleplay.relevant(1, RpMode.study, '敬语'),
+      hasLength(1),
+    );
+    expect(
+      await restoredRoleplay.modelStyle('chatgpt', 'chosen-model'),
+      '直接说明要点',
+    );
     expect(
       await target.rawQuery(
         "SELECT name FROM sqlite_master WHERE name='vault_private'",

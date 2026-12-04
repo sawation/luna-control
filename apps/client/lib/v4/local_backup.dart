@@ -6,6 +6,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../ble/history.dart';
 import 'chat/store.dart';
 import 'legacy_importer.dart';
+import 'rp/engine.dart';
 import 'tasks/schema.dart';
 import 'usage/store.dart';
 import 'vault/vault_crypto.dart';
@@ -28,6 +29,10 @@ class LocalBackup {
     'v4_chat_art',
     'v4_chat_threads',
     'v4_chat_messages',
+    'rp_settings',
+    'rp_feedback',
+    'rp_examples',
+    'rp_model_style',
     'v4_chat_images',
     'v4_chat_memories',
     'v4_chat_reminder_runs',
@@ -57,6 +62,10 @@ class LocalBackup {
     'legacy_migrations',
     'legacy_task_review',
     'legacy_point_entry',
+    'rp_settings',
+    'rp_feedback',
+    'rp_examples',
+    'rp_model_style',
   };
   static const _blobs = {
     'v4_chat_art': 'image',
@@ -66,6 +75,7 @@ class LocalBackup {
 
   Future<void> _prepare() async {
     await ChatStore(db).initialize();
+    await RoleplayStore(db).initialize();
     await UsageStore(db).initialize();
     await db.transaction((tx) async {
       for (final statement in taskSchema) {
@@ -183,6 +193,7 @@ class LocalBackup {
           }
         }
       }
+      await tx.execute('INSERT OR IGNORE INTO rp_settings(id) VALUES(1)');
     });
   }
 
@@ -193,6 +204,8 @@ class LocalBackup {
           "(id=1 AND title!='任务与提醒') OR (id=2 AND title!='我的对话')",
       'task_template': "id NOT IN ('words','grammar','walk') OR enabled!=1",
       'task_day': 'rest!=0',
+      'rp_settings':
+          "enabled!=0 OR mode!='daily' OR style!='' OR barred!='' OR skill!=''",
       'local_task':
           "template IS NULL OR state!='pending' OR points!=0 OR "
           "images!=0 OR minutes!=0 OR difficulty!='normal' OR description!='' "

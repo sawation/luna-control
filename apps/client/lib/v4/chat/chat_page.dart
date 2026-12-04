@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../providers.dart';
 import '../rp/engine.dart';
 import '../rp/settings_page.dart';
+import '../subscription.dart';
 import 'shared.dart';
 import 'store.dart';
 
@@ -69,12 +70,15 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  Future<AIRequest> request(int message, String body) async {
+  Future<AIRequest> request(int message, String body, {AIProvider? provider}) async {
     final persona = await store.activePersonaId();
     final profile = await store.profile(persona);
     final preferences = await roleplay.preferences();
     final messages = await store.history(thread, message, limit: preferences.enabled ? 6 : 40);
     final memories = await store.relevantMemories(body);
+    final model = preferences.enabled && provider is ChatGPTSubscriptionProvider
+        ? (await subscription.selection()).$1
+        : null;
     final style = preferences.enabled
         ? const RoleplayEngine().compose(
             preferences: preferences,
@@ -82,6 +86,7 @@ class _ChatPageState extends State<ChatPage> {
             profile: profile,
             memories: memories,
             examples: await roleplay.relevant(persona, preferences.mode, body),
+            modelStyle: model == null ? '' : await roleplay.modelStyle(provider!.id, model),
           )
         : const <String, Object?>{};
     return AIRequest(
@@ -122,7 +127,7 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> respond(int id, String text) async {
     final provider = aiProvider(await store.setting('provider', 'manual'));
     if (provider is ManualProvider) return;
-    var input = await request(id, text);
+    var input = await request(id, text, provider: provider);
     if (provider is ChatGPTSubscriptionProvider) {
       if (!mounted ||
           !await confirmChatAction(

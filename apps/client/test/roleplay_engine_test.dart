@@ -42,11 +42,16 @@ void main() {
           profile: {'name': 'Luna', 'description': '理性温和'},
           memories: const ['已完成晚间复习'],
           examples: [(prompt: prompt, reply: '按已认可的表达示范。')],
+          modelStyle: '直接说明要点',
         );
         expect(compose(false), isEmpty);
         final active = compose(true);
         expect(active['mode'], mode.name);
         expect(active['trusted_style_policy'], hasLength(6));
+        expect(
+          active['editable_style_data'],
+          containsPair('model_style', '直接说明要点'),
+        );
         expect(
           utf8.encode(jsonEncode(active)).length,
           lessThanOrEqualTo(RoleplayEngine.contextByteBudget),
@@ -68,6 +73,12 @@ void main() {
     await chat.initialize();
     final library = RoleplayStore(db);
     await library.initialize();
+    await library.setModelStyle('chatgpt', 'model-a', '更简洁');
+    expect(await library.modelStyle('chatgpt', 'model-a'), '更简洁');
+    expect(await library.modelStyle('chatgpt', 'model-b'), isEmpty);
+    expect(await library.modelStyle('grok', 'model-a'), isEmpty);
+    await library.setModelStyle('chatgpt', 'model-a', '');
+    expect(await library.modelStyle('chatgpt', 'model-a'), isEmpty);
     final request = await chat.saveMessage(
       2,
       '帮我复习敬语',

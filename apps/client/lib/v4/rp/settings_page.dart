@@ -7,6 +7,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import '../chat/shared.dart';
 import '../chat/store.dart';
+import '../subscription.dart';
 import 'character_card.dart';
 import 'engine.dart';
 
@@ -22,7 +23,13 @@ class _RoleplaySettingsPageState extends State<RoleplaySettingsPage> {
   late final roleplay = RoleplayStore(widget.db);
   late final chat = ChatStore(widget.db);
   late Future<RpPreferences> values = roleplay.preferences();
+  late final model = selectedModel();
   bool busy = false;
+
+  Future<String?> selectedModel() async {
+    if (await chat.setting('provider', 'manual') != 'chatgpt') return null;
+    return (await subscription.selection()).$1;
+  }
 
   Future<void> run(Future<void> Function() job) async {
     setState(() => busy = true);
@@ -172,6 +179,34 @@ class _RoleplaySettingsPageState extends State<RoleplaySettingsPage> {
                       );
                       if (input != null) await save(current, barred: input);
                     }),
+            ),
+            FutureBuilder(
+              future: model,
+              builder: (context, snapshot) {
+                final id = snapshot.data;
+                return ListTile(
+                  title: const Text('指定模型的语言风格'),
+                  subtitle: Text(id ?? '在 ChatGPT 授权设置中选择具体模型后可编辑'),
+                  onTap: busy || id == null
+                      ? null
+                      : () => run(() async {
+                          final style = await roleplay.modelStyle(
+                            'chatgpt',
+                            id,
+                          );
+                          if (!context.mounted) return;
+                          final input = await askText(
+                            context,
+                            '指定模型的语言风格',
+                            value: style,
+                            limit: 1000,
+                          );
+                          if (input != null) {
+                            await roleplay.setModelStyle('chatgpt', id, input);
+                          }
+                        }),
+                );
+              },
             ),
             ListTile(
               title: const Text('编辑 SKILL.md'),

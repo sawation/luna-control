@@ -2,7 +2,7 @@
 
 ## 构建
 
-在 `apps/client` 下使用 Flutter 3.50.1 和 Dart 3.14。Android 准备 JDK 21、SDK Platform 36、Build Tools 36.0.0 和 NDK 28.2.13676358。运行 `flutter pub get`、`flutter analyze`、`flutter test` 和 `flutter build apk --debug`。调试包位于 `build/app/outputs/flutter-apk/app-debug.apk`。可从仓库根目录运行 `scripts/build-android-arm64.sh`，生成并校验 ARM64 调试包。安装测试使用包对应的签名，先在旧版导出已有数据。
+在 `apps/client` 下使用 Flutter 3.50.1 和 Dart 3.14。Android 准备 JDK 21、SDK Platform 35 和 36、Build Tools 36.0.0、CMake 3.22.1 和 NDK 28.2.13676358。从仓库根目录运行 `bash scripts/build-android-arm64.sh`，生成并校验 ARM64 调试包。安装测试使用包对应的签名，先在旧版导出已有数据。
 
 Windows 安装 Visual Studio C++ 桌面开发工作负载及 Windows SDK。从仓库根目录运行 `pwsh -NoProfile -File ./scripts/build-windows.ps1`。分发时保留完整 Release 目录，包括 Flutter 和 SQLite 所需 DLL。
 
@@ -23,7 +23,7 @@ Windows 安装 Visual Studio C++ 桌面开发工作负载及 Windows SDK。从�
 2. 选中应用并开启统计。检查同一程序的不同窗口共用标识。切换至未选应用、锁屏、睡眠、恢复、空闲五分钟后，核对采样中断和恢复。打开游戏测试实际进程路径，有些商店应用可能不在列表内。
 3. 验证 0 分钟的额度和系统额度通知。单个时间池同一天只弹一次。手动解除当天限制、次日调整上限并核对最低额度。额满时应用进程继续运行。
 4. 导入一张测试图并发放一次性观看奖励。试用截图、录屏工具，同时核对退出奖励查看器后窗口保护解除。系统窗口保护不覆盖外部相机或所有采集渠道。
-5. 使用可丢弃的本地测试图片验证 SHA-256 一致后才出现系统原图删除对话框。通过取消、改名、其他程序占用、符号链接和确认删除用例核对只影响所选文件。Windows确认删除会永久删除原文件。
+5. 使用可丢弃的本地测试图片验证 SHA-256 一致后才出现系统原图删除对话框。通过取消、改名、其他程序占用、符号链接和确认删除用例核对只影响所选文件。Windows 确认删除会永久删除原文件。
 6. 打开系统提醒并最小化 Luna，检查通知区域提示与点击恢复界面。进程完全退出时不会启动 Luna 或发出 Windows 提醒。
 
 ## BLE 和个人 AI 授权

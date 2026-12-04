@@ -51,6 +51,39 @@ async function smoke(browser, width) {
       await page.getByText('参考答案：二', { exact: false }).waitFor();
       await page.getByText('关闭', { exact: true }).click({ force: true });
       await page.getByText('今日答对 1 / 2', { exact: false }).waitFor();
+
+      await page.getByRole('tab', { name: '应用时间' }).click({ force: true });
+      await page.getByText('建立时间池', { exact: true }).click({ force: true });
+      const dialogText = page.getByRole('alertdialog').getByRole('textbox');
+      await dialogText.click();
+      await page.keyboard.insertText('测试影音池');
+      await page.getByText('确定', { exact: true }).click({ force: true });
+      await page.getByText('每日基础额度（分钟）', { exact: true }).waitFor();
+      await page.getByText('确定', { exact: true }).click({ force: true });
+      await page.getByText('最低额度（分钟）', { exact: true }).waitFor();
+      await page.getByText('确定', { exact: true }).click({ force: true });
+      const pool = page.getByRole('group', { name: /测试影音池 已用 0 分钟/ });
+      await pool.waitFor();
+      await page.getByText(/今日各时间池用量/).waitFor();
+      await page.getByText(/近七日用量/).waitFor();
+      assert.equal(await page.getByRole('progressbar').count(), 8);
+      await pool.getByRole('button', { name: '时间池操作' }).click();
+      await page.getByRole('menuitem', { name: '申请额外时间' }).click();
+      await dialogText.click();
+      await page.keyboard.insertText('10');
+      await page.getByText('确定', { exact: true }).click({ force: true });
+      await page.getByText('理由', { exact: true }).waitFor();
+      await dialogText.click();
+      await page.keyboard.insertText('已完成模拟练习');
+      await page.getByText('确定', { exact: true }).click({ force: true });
+      const reviewButton = page.getByRole('button', { name: 'AI 审批' });
+      await reviewButton.click();
+      const preview = page.getByRole('alertdialog');
+      await preview.getByText('预览审批资料', { exact: true }).waitFor();
+      await preview.getByRole('button', { name: '复制' }).waitFor();
+      await preview.getByRole('button', { name: '取消' }).click();
+      await reviewButton.waitFor();
+      assert.match(await pool.ariaSnapshot(), /奖励 0/);
     }
     await page.getByRole('tab', { name: '首页' }).click({ force: true });
     await page.getByText('管理本地数据').click({ force: true });
@@ -68,7 +101,7 @@ async function smoke(browser, width) {
     await page.getByText('电量 78%', { exact: true }).waitFor();
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
-    const extra = width >= 780 ? ', imported N1 mock, score and corrections' : '';
+    const extra = width >= 780 ? ', N1 import and scoring, usage charts and manual AI time-review preview' : '';
     console.log(`PASS ${width}px: local home, task list, backup controls, simulated BLE${extra} without external requests`);
   } finally {
     await page.close();

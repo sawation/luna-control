@@ -46,7 +46,7 @@
   ],
   "blockers": [
     "Android Gradle dependency transform ran out of cloud disk; direct Flutter Maven returned HTTP 403",
-    "Windows C++ desktop build and native API verification require a Windows host",
+    "Full Windows Flutter/plugin linking, EXE and Windows native API verification require a Windows host",
     "Owner OAuth session needed for ChatGPT and official app/billing eligibility needed for Grok",
     "MIUI 13 and physical Bluetooth acceptance requires authorized owner-operated hardware"
   ],
@@ -60,11 +60,12 @@
     "real_ai": "not run",
     "real_devices": "not run",
     "android_native": "Kotlin sources and aapt2 resources compiled; JNI Android ARM64 ELF built with NDK r28b",
-    "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested"
+    "v1_migration": "4 focused startup, migration and encrypted backup tests passed; overlapping exports tested",
+    "windows_native": "Compiled foreground sampling, tray, original-file confirmation and window channels to PE x64 objects using MinGW GCC 12 and matching official Flutter headers; full link and OS tests pending"
   },
-  "last_commit": "b3140a5619b2ffe2b2fc0c29d4d524947e8cdfd4",
-  "next_action": "Continue native acceptance and old media migration when safe source files are available. Prepare additional listening and schedule-independent reminder workflows. Use docs/PLATFORM_TESTS.md on actual devices.",
-  "updated_at": "2026-12-04T00:05:08+00:00",
+  "last_commit": "6322141a10eefbfbc5ecb2d2ecd45f7166f74214",
+  "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
+  "updated_at": "2026-12-04T00:08:45+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",

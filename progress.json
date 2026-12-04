@@ -1,6 +1,6 @@
 {
   "current_stage": 6,
-  "current_task": "V4 native acceptance and remaining independent local workflows",
+  "current_task": "Implement persisted Bedtime Scheduler and independent RP Engine; preserve existing V4 delivery work",
   "stage_status": {
     "2": "offline_startup_verified_siwc_protocol_tested_live_account_pending",
     "3": "local_core_with_android_alarms_and_windows_tray_native_validation_pending",
@@ -50,7 +50,9 @@
     "Verify on-device Android limits, phone permissions, system notices, source removal and Windows usage notices",
     "Complete Windows enforcement and scheduled delivery when the process is closed",
     "Migrate old media; finish listening playback and formal mock exams, AI summaries and device sync",
-    "Build Android APK and Windows EXE; run MIUI, physical BLE and display protection checks"
+    "Build Android APK and Windows EXE; run MIUI, physical BLE and display protection checks",
+    "Implement Stage 3 RP Engine per BEDTIME_AND_RP_ACCEPTANCE.md",
+    "Implement Stage 4 Bedtime Lock and both cooling periods per BEDTIME_AND_RP_ACCEPTANCE.md"
   ],
   "blockers": [
     "Android Gradle dependency transform ran out of cloud disk; direct Flutter Maven returned HTTP 403",
@@ -77,9 +79,9 @@
     "backup_boundaries": "Five backup/vault tests passed including late-format rollback, device preference allowlist, invalid password, lost-image reward ID reservation and consumed views",
     "reminder_boundaries": "Java clock/timezone/DST tests passed, Android Kotlin source compiled, Windows tray handler cross-compiled and six focused Flutter notification/monitor tests passed"
   },
-  "last_commit": "31ea1a567dcf7ec2b372691c5f38180e6eaf8cbc",
-  "next_action": "Use scripts/build-android-arm64.sh on a host with disk space and Flutter Maven access; use scripts/build-windows.ps1 on a Windows host. Continue remaining native enforcement, listening, notification and private-data migration workflows, and run docs/PLATFORM_TESTS.md when owner-operated hardware is available.",
-  "updated_at": "2026-12-04T00:49:02+00:00",
+  "last_commit": "fc74dd244b636c9cbc5b3ade06c336b358cec4db",
+  "next_action": "Implement deterministic local bedtime schedule and cooling period state first, then independent local RP modules and platform/UI integration. See BEDTIME_AND_RP_ACCEPTANCE.md and existing real-device build blockers.",
+  "updated_at": "2026-12-04T05:40:36+00:00",
   "historical_stage_1": {
     "stage": 1,
     "status": "web_and_android_ready",
@@ -149,5 +151,31 @@
         ]
       }
     ]
+  },
+  "stage_additions": {
+    "3": {
+      "rp_engine": {
+        "status": "requirements_recorded",
+        "spec": "docs/BEDTIME_AND_RP_ACCEPTANCE.md",
+        "bundled_skill": "apps/client/assets/rp/SKILL.md",
+        "pending": [
+          "Six RP modules and editable Skill/Character Card V2/V3 import/export with bounded JSON and PNG parsing",
+          "Per-persona and per-mode prompt assembly, relevant memories and explicitly approved style examples; provider capability gating; one inference",
+          "Feedback, regenerate/edit, local style library and a fixed Chinese comparison suite"
+        ]
+      }
+    },
+    "4": {
+      "bedtime_lock": {
+        "status": "requirements_recorded",
+        "spec": "docs/BEDTIME_AND_RP_ACCEPTANCE.md",
+        "pending": [
+          "Opt-in local persistent weekday/weekend schedule, exceptions, protected exemptions, independent quota and bedtime decisions",
+          "Two cooling-period anchors, cancellation, explicit second confirmation, persistent audit and immediate independent escape",
+          "Android/MIUI and Windows enforcement, notification, permission health, night UI, cached/template goodnight and model opt-in",
+          "Offline calendar, capability, safety, coexistence and owner-operated platform acceptance"
+        ]
+      }
+    }
   }
 }
